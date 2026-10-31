@@ -184,7 +184,8 @@ class AuthController extends BaseController
             // $user->tokens()->delete();
 
             // Create new authentication token
-            $token = $user->createToken('auth_token')->plainTextToken;
+            $tokenName = $validated['device_name'] ?? 'auth_token';
+            $token = $user->createToken($tokenName)->plainTextToken;
 
             // Get user profile
             $profile = $user->profile;
@@ -430,4 +431,3 @@ class AuthController extends BaseController
         return $roles[$role] ?? 'Client';
     }
 }
-

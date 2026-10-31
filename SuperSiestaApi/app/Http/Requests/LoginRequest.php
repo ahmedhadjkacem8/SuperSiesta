@@ -28,7 +28,12 @@ class LoginRequest extends FormRequest
                 'string',
                 'min:8',
                 'max:255'
-            ]
+            ],
+            'device_name' => [
+                'sometimes',
+                'string',
+                'max:100'
+            ],
         ];
     }
 
