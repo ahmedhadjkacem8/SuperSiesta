@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import AdminLayout from "@/components/admin/AdminLayout";
 import ImageUpload from "@/components/ImageUpload";
+import VideoUpload from "@/components/VideoUpload";
+import { getImageUrl } from "@/utils/imageUtils";
 import { Plus, Trash2, Edit, Eye, EyeOff, Loader2, X, Star, ArrowUp, ArrowDown } from "lucide-react";
 import { toast } from "sonner";
 import { confirmDelete } from "@/lib/swal";
@@ -15,6 +17,10 @@ interface BlogFormState {
   content: string;
   image_file: File | null;
   image_preview: string;
+  image_is_video_thumbnail: boolean;
+  image_removed: boolean;
+  video_file: File | null;
+  video_preview: string;
   category: string;
   tags: string[];
   published: boolean;
@@ -22,11 +28,70 @@ interface BlogFormState {
   sort_order: number;
 }
 
+function createVideoThumbnail(source: File | string): Promise<File> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement("video");
+    const objectUrl = source instanceof File ? URL.createObjectURL(source) : null;
+    const sourceUrl = objectUrl || source;
+    const sourceName = source instanceof File ? source.name : "blog-video";
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error("La génération de la miniature a expiré."));
+    }, 15000);
+
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      video.onloadedmetadata = null;
+      video.onloadeddata = null;
+      video.onerror = null;
+    };
+
+    video.preload = objectUrl ? "auto" : "metadata";
+    video.muted = true;
+    video.playsInline = true;
+    if (!objectUrl) video.crossOrigin = "anonymous";
+    video.onloadedmetadata = () => {
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        video.currentTime = 0;
+      }
+    };
+    video.onloadeddata = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const context = canvas.getContext("2d");
+      if (!context || !canvas.width || !canvas.height) {
+        cleanup();
+        reject(new Error("Impossible de lire la première image de la vidéo."));
+        return;
+      }
+
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        cleanup();
+        if (!blob) {
+          reject(new Error("Impossible de créer la miniature de la vidéo."));
+          return;
+        }
+        resolve(new File([blob], `${sourceName.replace(/\.[^.]+$/, "")}-cover.jpg`, { type: "image/jpeg" }));
+      }, "image/jpeg", 0.85);
+    };
+    video.onerror = () => {
+      cleanup();
+      reject(new Error("Cette vidéo ne permet pas de générer une miniature."));
+    };
+    video.src = sourceUrl;
+  });
+}
+
 export default function AdminBlog() {
   const { data: posts = [], isLoading } = useBlogPosts();
   const blogActions = useBlogActions();
 
   const [editing, setEditing] = useState<BlogPost | null>(null);
+  const [isGeneratingThumbnail, setIsGeneratingThumbnail] = useState(false);
+  const thumbnailRequestId = useRef(0);
   const [form, setForm] = useState<BlogFormState>({
     title: "",
     slug: "",
@@ -34,6 +99,10 @@ export default function AdminBlog() {
     content: "",
     image_file: null,
     image_preview: "",
+    image_is_video_thumbnail: false,
+    image_removed: false,
+    video_file: null,
+    video_preview: "",
     category: "blog",
     tags: [],
     published: false,
@@ -43,6 +112,8 @@ export default function AdminBlog() {
   const [tagInput, setTagInput] = useState("");
 
   const resetForm = () => {
+    thumbnailRequestId.current += 1;
+    setIsGeneratingThumbnail(false);
     setForm({
       title: "",
       slug: "",
@@ -50,6 +121,10 @@ export default function AdminBlog() {
       content: "",
       image_file: null,
       image_preview: "",
+      image_is_video_thumbnail: false,
+      image_removed: false,
+      video_file: null,
+      video_preview: "",
       category: "blog",
       tags: [],
       published: false,
@@ -61,6 +136,7 @@ export default function AdminBlog() {
   };
 
   const handleEdit = (p: BlogPost) => {
+    const requestId = ++thumbnailRequestId.current;
     setEditing(p);
     setForm({
       title: p.title,
@@ -69,12 +145,89 @@ export default function AdminBlog() {
       content: p.content || "",
       image_file: null,
       image_preview: p.image_url || "",
+      image_is_video_thumbnail: false,
+      image_removed: false,
+      video_file: null,
+      video_preview: p.video_url ? getImageUrl(p.video_url) : "",
       category: p.category,
       tags: p.tags || [],
       published: p.published,
       is_favorite: p.is_favorite || false,
       sort_order: p.sort_order || 0,
     });
+
+    if (!p.image_url && p.video_url) {
+      setIsGeneratingThumbnail(true);
+      createVideoThumbnail(getImageUrl(p.video_url))
+        .then((thumbnail) => {
+          setForm((current) => {
+            if (
+              thumbnailRequestId.current !== requestId ||
+              current.video_preview !== getImageUrl(p.video_url) ||
+              current.image_file ||
+              current.image_preview
+            ) {
+              return current;
+            }
+            return {
+              ...current,
+              image_file: thumbnail,
+              image_preview: URL.createObjectURL(thumbnail),
+              image_is_video_thumbnail: true,
+            };
+          });
+        })
+        .catch((error) => {
+          toast.error(error instanceof Error ? error.message : "Impossible de générer la miniature de la vidéo");
+        })
+        .finally(() => {
+          if (thumbnailRequestId.current === requestId) {
+            setIsGeneratingThumbnail(false);
+          }
+        });
+    } else {
+      setIsGeneratingThumbnail(false);
+    }
+  };
+
+  const handleVideoChange = async (file: File | null) => {
+    const shouldGenerateThumbnail = form.image_is_video_thumbnail || (!form.image_file && !form.image_preview);
+    const requestId = ++thumbnailRequestId.current;
+
+    setForm((current) => ({
+      ...current,
+      video_file: file,
+      video_preview: file ? current.video_preview : "",
+      ...(current.image_is_video_thumbnail
+        ? { image_file: null, image_preview: "", image_is_video_thumbnail: false, image_removed: false }
+        : {}),
+    }));
+
+    if (!file || !shouldGenerateThumbnail) {
+      setIsGeneratingThumbnail(false);
+      return;
+    }
+
+    setIsGeneratingThumbnail(true);
+    try {
+      const thumbnail = await createVideoThumbnail(file);
+      setForm((current) => {
+        if (current.video_file !== file || current.image_file || current.image_preview) return current;
+        return {
+          ...current,
+          image_file: thumbnail,
+          image_preview: URL.createObjectURL(thumbnail),
+          image_is_video_thumbnail: true,
+          image_removed: false,
+        };
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de générer la miniature de la vidéo");
+    } finally {
+      if (thumbnailRequestId.current === requestId) {
+        setIsGeneratingThumbnail(false);
+      }
+    }
   };
 
   const handleSave = async () => {
@@ -87,6 +240,24 @@ export default function AdminBlog() {
     formData.append("content", form.content || "");
     if (form.image_file) {
       formData.append("image_url", form.image_file);
+    } else if (editing && form.image_removed) {
+      formData.append("image_url", "");
+    }
+    if (form.video_file) {
+      formData.append("video_url", form.video_file);
+    } else if (form.video_preview) {
+      let videoUrl = form.video_preview;
+      try {
+        const parsedUrl = new URL(videoUrl);
+        if (["/storage/", "/uploads/", "/videos/"].some((prefix) => parsedUrl.pathname.startsWith(prefix))) {
+          videoUrl = parsedUrl.pathname;
+        }
+      } catch {
+        // Keep relative paths unchanged.
+      }
+      formData.append("video_url", videoUrl);
+    } else if (editing) {
+      formData.append("video_url", "");
     }
     formData.append("category", form.category);
     (form.tags || []).forEach(t => formData.append("tags[]", t));
@@ -244,11 +415,26 @@ export default function AdminBlog() {
           <div className="md:col-span-2">
             <ImageUpload
               value={form.image_file}
-              onChange={(file) => setForm({ ...form, image_file: file })}
+              onChange={(file) => setForm({
+                ...form,
+                image_file: file,
+                image_preview: file ? form.image_preview : "",
+                image_is_video_thumbnail: false,
+                image_removed: file ? false : !!editing,
+              })}
               folder="blog"
               label="Image de l'article"
               placeholder="Glissez ou cliquez pour uploader l'image"
               preview={form.image_preview}
+            />
+          </div>
+          <div className="md:col-span-2">
+            <VideoUpload
+              value={form.video_file}
+              onChange={handleVideoChange}
+              label="Vidéo de l'article"
+              placeholder="Glissez ou cliquez pour uploader une vidéo (max. 200 Mo)"
+              preview={form.video_preview}
             />
           </div>
           <textarea value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} placeholder="Résumé" rows={2} className="px-4 py-2.5 border border-border rounded-xl bg-background text-sm md:col-span-2 resize-none" />
@@ -274,11 +460,11 @@ export default function AdminBlog() {
           </div>
           <button 
             onClick={handleSave} 
-            disabled={blogActions.isPending}
-            aria-label={blogActions.isPending ? "Enregistrement de l’article en cours" : editing ? "Mettre à jour l’article" : "Créer l’article"}
+            disabled={blogActions.isPending || isGeneratingThumbnail}
+            aria-label={isGeneratingThumbnail ? "Génération de la miniature en cours" : blogActions.isPending ? "Enregistrement de l’article en cours" : editing ? "Mettre à jour l’article" : "Créer l’article"}
             className="bg-primary text-primary-foreground font-bold px-6 py-2 rounded-xl text-sm hover:bg-primary/90 disabled:opacity-50"
           >
-            {blogActions.isPending ? <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" /> : (editing ? "Mettre à jour" : "Créer")}
+            {blogActions.isPending || isGeneratingThumbnail ? <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" /> : (editing ? "Mettre à jour" : "Créer")}
           </button>
           {editing && <button onClick={resetForm} className="text-sm text-muted-foreground hover:underline">Annuler</button>}
         </div>

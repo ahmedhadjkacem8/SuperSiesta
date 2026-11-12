@@ -71,6 +71,11 @@ Route::middleware('api')->group(function () {
 
     // Blog posts (public - only published)
     Route::get('/blog-posts', [BlogPostController::class, 'index']);
+    Route::get('/blog-posts/{post:slug}/video-url', [BlogPostController::class, 'videoUrl'])
+        ->middleware('throttle:10,1');
+    Route::get('/blog-posts/{post:slug}/video', [BlogPostController::class, 'streamVideo'])
+        ->middleware('signed')
+        ->name('blog-posts.video');
     Route::get('/blog-posts/{post:slug}', [BlogPostController::class, 'show']);
 
     // Showrooms

@@ -19,6 +19,7 @@ class BlogPost extends Model
         'excerpt',
         'content',
         'image_url',
+        'video_url',
         'category',
         'tags',
         'published',
@@ -38,7 +39,7 @@ class BlogPost extends Model
     protected static function booted(): void
     {
         static::deleting(function (BlogPost $post) {
-            $post->deleteAllImages(['image_url']);
+            $post->deleteAllImages(['image_url', 'video_url']);
         });
     }
 

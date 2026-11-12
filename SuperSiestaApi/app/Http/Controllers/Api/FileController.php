@@ -43,6 +43,14 @@ class FileController extends BaseController
 
         // Get file extension
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
+        // Blog videos are only served through their expiring signed stream route.
+        if (
+            str_starts_with($path, 'blog-posts/')
+            && in_array($ext, ['mp4', 'webm', 'mov', 'avi'], true)
+        ) {
+            abort(404, 'File not found');
+        }
         
         // Validate extension
         if (!in_array($ext, self::ALLOWED_EXTENSIONS)) {

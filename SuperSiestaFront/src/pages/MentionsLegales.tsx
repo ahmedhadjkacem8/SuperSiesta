@@ -1,11 +1,15 @@
 import {
+  ArrowUpRight,
   BadgeCheck,
   Building2,
   Copyright,
   CreditCard,
+  FileText,
   Headset,
   LockKeyhole,
+  Mail,
   PackageCheck,
+  Phone,
   Scale,
   ShieldCheck,
   ShoppingBag,
@@ -15,25 +19,42 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+/* -------------------------------------------------------------------------- */
+/*  À REMPLIR : informations légales (doivent être IDENTIQUES à vos documents  */
+/*  officiels, au footer, à Meta Business Manager et à Google Merchant Center) */
+/* -------------------------------------------------------------------------- */
+const LEGAL = {
+  raisonSociale: "BEST MOUSSE", // ex : SARL Siesta Officiel
+  formeJuridique: "SARL",
+  nomCommercial: "Siesta Officiel",
+  matriculeFiscal: "1286466/Y/B/M/000",
+  adresse: "Adresse Administrative : 49, Hédi Nouira, Résidence Qods, Ennasr 2, 2001, Tunisie.",
+  siege: "Usine Sfax",
+  telephone: "+216 99 015 100",
+  email: "contact@siestaofficiel.com",
+  directeurPublication: "Mohamed Aloulou",
+  hebergeur: "OVH tunisie",
+};
+
 const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNode }[] = [
   {
+    id: "entreprise",
     title: "Présentation de l'entreprise",
     icon: Building2,
     content: (
       <>
         <p>
-          Siesta Officiel est une entreprise tunisienne spécialisée dans la commercialisation et la distribution de matelas de la marque Super Siesta, à travers un réseau de showrooms et de points de vente officiels, ainsi que sa plateforme de vente en ligne.
+          Siesta Officiel est une entreprise tunisienne spécialisée dans la commercialisation et la distribution de matelas Super Siesta. Elle accueille ses clients dans ses showrooms et points de vente, ainsi que sur sa boutique en ligne.
         </p>
         <p>
-          L'entreprise est exploitée par Mohamed Aloulou, représentant commercial de la marque Super Siesta, avec Emna Kallel en qualité de responsable de la gestion administrative.
+          Son équipe accompagne les clients dans le choix d'un matelas, la commande et le suivi après-vente.
         </p>
         <p>
-          Notre objectif est d'offrir aux clients des produits authentiques, un accompagnement personnalisé, une garantie officielle et un service de livraison sur l'ensemble du territoire tunisien.
+          Les informations d'identification de l'entreprise sont détaillées dans la rubrique « Éditeur du site ».
         </p>
-        <h3 className="text-sm font-bold text-foreground pt-2">Informations de l'entreprise</h3>
+        <h3 className="pt-2 text-sm font-bold text-foreground">Activité et contacts</h3>
         <dl className="grid sm:grid-cols-2 gap-3">
           {[
-            ["Nom commercial", "Siesta Officiel"],
             ["Activité", "Commercialisation et distribution de matelas Super Siesta"],
             ["Représentant commercial", "Mohamed Aloulou"],
             ["Gérante administrative", "Emna Kallel"],
@@ -41,8 +62,6 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
             ["Site internet", "www.siestaofficiel.com"],
             ["Service client", "+216 99 015 100"],
             ["Grand Tunis", "+216 92 187 804"],
-            ["Matricule fiscal", "1286444/Y"],
-            ["Siège social", "Sfax"],
           ].map(([label, value]) => (
             <div key={label} className="rounded-xl bg-muted/60 p-3">
               <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -54,6 +73,36 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
     ),
   },
   {
+    id: "editeur",
+    title: "Éditeur du site et identification légale",
+    icon: FileText,
+    content: (
+      <>
+        <p>Le site <a href="https://www.siestaofficiel.com">www.siestaofficiel.com</a> est édité par :</p>
+        <dl className="grid sm:grid-cols-2 gap-3">
+          {[
+            ["Raison sociale", LEGAL.raisonSociale],
+            ["Forme juridique", LEGAL.formeJuridique],
+            ["Nom commercial", LEGAL.nomCommercial],
+            ["Matricule fiscal", LEGAL.matriculeFiscal],
+            ["Siège social", LEGAL.siege],
+            ["Adresse", LEGAL.adresse],
+            ["Téléphone", LEGAL.telephone],
+            ["Email", LEGAL.email],
+            ["Directeur de publication", LEGAL.directeurPublication],
+            ["Hébergeur du site", LEGAL.hebergeur],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-muted/60 p-3">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 text-sm font-semibold text-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </>
+    ),
+  },
+  {
+    id: "showrooms",
     title: "Réseau de showrooms et points de vente",
     icon: Store,
     content: (
@@ -77,6 +126,7 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
     ),
   },
   {
+    id: "produits",
     title: "Produits et authenticité",
     icon: BadgeCheck,
     content: (
@@ -96,6 +146,7 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
     ),
   },
   {
+    id: "commandes",
     title: "Commandes sur le site internet",
     icon: ShoppingBag,
     content: (
@@ -104,22 +155,23 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
           Le site www.siestaofficiel.com permet aux clients de consulter les différentes gammes, de sélectionner les dimensions souhaitées et de passer commande en ligne.
         </p>
         <p>
-          Après validation de la commande, notre équipe peut contacter le client pour confirmer les informations nécessaires à sa préparation et à sa livraison.
+          Après réception d'une commande, notre équipe peut contacter le client pour vérifier les informations utiles à sa préparation et à sa livraison.
         </p>
-        <p>Les prix, promotions et disponibilités sont ceux indiqués sur le site au moment de la commande, sous réserve de confirmation.</p>
+        <p>Les prix, promotions et disponibilités affichés sont susceptibles d'évoluer. Les éléments de la commande sont confirmés avec le client avant sa préparation.</p>
       </>
     ),
   },
   {
+    id: "livraison",
     title: "Livraison gratuite en Tunisie",
     icon: Truck,
     content: (
       <>
         <p>
-          Siesta Officiel propose la livraison gratuite sur l'ensemble du territoire tunisien, pour les commandes de matelas éligibles à cette offre.
+          La livraison est proposée gratuitement en Tunisie pour les commandes de matelas éligibles à cette offre.
         </p>
         <p>
-          La livraison est effectuée à l'adresse communiquée par le client, selon les possibilités logistiques et les délais annoncés lors de la confirmation de la commande.
+          L'adresse, les modalités et le délai estimé sont vérifiés avec le client lors de la confirmation de la commande. Ils peuvent dépendre de la destination et des possibilités logistiques.
         </p>
         <p>
           Le client doit fournir une adresse exacte et un numéro de téléphone joignable afin de faciliter la livraison.
@@ -129,6 +181,7 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
     ),
   },
   {
+    id: "paiement",
     title: "Modalités de paiement",
     icon: CreditCard,
     content: (
@@ -161,14 +214,15 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
     ),
   },
   {
+    id: "retours",
     title: "Réception, retour et reprise des matelas",
     icon: PackageCheck,
     content: (
       <>
         <p>
-          Lors de la livraison, le client est invité à vérifier la référence, les dimensions, l'état extérieur du matelas ainsi que l'intégrité de son emballage.
+          À la livraison, vérifiez la référence, les dimensions et l'état apparent du matelas. En cas d'anomalie, signalez-la au livreur et contactez notre service client dès que possible.
         </p>
-        <p>En cas de demande de retour ou de reprise, le client doit contacter le service client afin de connaître la procédure applicable.</p>
+        <p>Pour toute demande de retour ou de reprise, contactez le service client avant d'organiser le renvoi du produit. L'équipe vous indiquera la démarche applicable à votre situation.</p>
         <p>
           Pour des raisons d'hygiène et de protection du produit, il est recommandé de conserver le matelas dans son emballage d'origine, fermé, propre et intact, jusqu'à la confirmation de son acceptation.
         </p>
@@ -181,12 +235,13 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
           <li>Les éventuels frais de retour sont communiqués au client selon le motif de la demande et les dispositions légales applicables.</li>
         </ul>
         <p>
-          Ces conditions ne limitent pas les droits légaux du consommateur, notamment en cas de produit défectueux, non conforme ou de droit de rétractation applicable.
+          Ces indications ne limitent pas les droits dont le consommateur bénéficie en vertu de la législation applicable, notamment en cas de produit défectueux ou non conforme.
         </p>
       </>
     ),
   },
   {
+    id: "garantie",
     title: "Garantie et service après-vente",
     icon: ShieldCheck,
     content: (
@@ -196,7 +251,7 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
           Pour bénéficier du service après-vente, le client est invité à conserver sa facture d'achat et les documents de garantie remis avec le produit.
         </p>
         <p>
-          Toute demande de garantie fait l'objet d'une vérification conformément aux conditions de garantie du fabricant et aux dispositions légales en vigueur.
+          La prise en charge est examinée au regard des conditions de garantie remises avec le produit et des dispositions légales applicables.
         </p>
       </>
     ),
@@ -214,11 +269,12 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
           Siesta Officiel s'engage à traiter ces informations conformément à la législation tunisienne applicable à la protection des données personnelles, notamment la loi organique n° 2004-63 du 27 juillet 2004.
         </p>
         <p>
-          Les informations sont utilisées dans le cadre de ces finalités et ne sont communiquées qu'aux personnes ou prestataires concernés par le traitement de la commande et du service demandé.
+          Seules les informations utiles au traitement de la demande sont communiquées aux personnes et prestataires intervenant dans la commande ou le service concerné.
         </p>
         <p>
-          Pour toute question ou demande relative à vos données personnelles, vous pouvez contacter notre service client au{" "}
-          <a href="tel:+21699015100">+216 99 015 100</a>.
+          Pour toute question relative à vos données personnelles, contactez-nous par téléphone au{" "}
+          <a href="tel:+21699015100">+216 99 015 100</a> ou par email à{" "}
+          <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a>.
         </p>
       </>
     ),
@@ -234,7 +290,7 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
         <p>
           Les marques et logos Super Siesta et Siesta Best appartiennent à leurs titulaires respectifs et sont utilisés dans le cadre des activités commerciales autorisées.
         </p>
-        <p>Toute reproduction ou utilisation non autorisée des contenus du site est interdite, sous réserve des exceptions prévues par la loi.</p>
+        <p>Toute reproduction, adaptation ou réutilisation sans autorisation préalable est interdite, sauf exception prévue par la loi ou accord du titulaire des droits.</p>
       </>
     ),
   },
@@ -252,6 +308,7 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
     ),
   },
   {
+    id: "contact",
     title: "Contact et réclamations",
     icon: Headset,
     content: (
@@ -259,16 +316,22 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
         <p>
           Pour toute question concernant une commande, une livraison, une garantie ou une demande de retour, notre service client est à votre disposition.
         </p>
-        <div className="rounded-2xl border border-primary/10 bg-primary/5 p-5">
+        <div className="space-y-3 rounded-2xl border border-primary/10 bg-primary/5 p-5">
           <p className="font-bold text-foreground">Siesta Officiel – Super Siesta</p>
-          <p>
-            Téléphone : <a href="tel:+21699015100">+216 99 015 100</a>
+          <p className="flex items-center gap-2">
+            <Phone className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <a href="tel:+21699015100">+216 99 015 100</a>
           </p>
-          <p>
+          <p className="flex items-center gap-2">
+            <Phone className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             Grand Tunis : <a href="tel:+21692187804">+216 92 187 804</a>
           </p>
-          <p>
-            Site internet :{" "}
+          <p className="flex items-center gap-2">
+            <Mail className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a>
+          </p>
+          <p className="flex items-center gap-2">
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <a href="https://www.siestaofficiel.com" target="_blank" rel="noreferrer" aria-label="Site Super Siesta (s'ouvre dans un nouvel onglet)">
               www.siestaofficiel.com
             </a>
@@ -282,15 +345,15 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
   },
   {
     id: "conditions",
-    title: "Conditions",
+    title: "Conditions de commande et de vente",
     icon: ShoppingBag,
     content: (
       <>
         <p>
-          Le site permet de consulter les produits et de transmettre une commande. Les prix, promotions et disponibilités applicables sont ceux indiqués au moment de la commande, sous réserve de confirmation par notre équipe.
+          Le site permet de consulter les produits et de transmettre une commande. Notre équipe vérifie avec le client les éléments de la commande, dont le prix, les disponibilités et les modalités de livraison, avant sa préparation.
         </p>
         <p>
-          Après validation, notre équipe peut contacter le client afin de confirmer les informations nécessaires à la préparation et à la livraison. Le client doit fournir une adresse exacte et un numéro de téléphone joignable.
+          Le client doit fournir une adresse exacte et un numéro de téléphone joignable afin de permettre la confirmation et la livraison de sa commande.
         </p>
         <p>
           Le paiement à la livraison est proposé pour les commandes éligibles. Pour les matelas sur mesure ou aux dimensions non standards, un acompte de 30 % est demandé avant le lancement de la préparation ou de la fabrication. Le solde de 70 % est payable à la livraison, sauf accord contraire.
@@ -299,7 +362,7 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
           Les demandes de modification ou d'annulation d'une commande sur mesure après le début de sa fabrication sont examinées conformément aux conditions applicables et à la législation tunisienne.
         </p>
         <p>
-          À la réception, le client est invité à vérifier le produit et son emballage. Toute demande de retour ou de reprise doit être adressée au service client. Ces modalités ne limitent pas les droits légaux du consommateur.
+          À la réception, le client est invité à vérifier le produit et son emballage. Toute demande de retour ou de reprise doit être adressée au service client. Ces indications ne limitent pas les droits du consommateur prévus par la législation applicable.
         </p>
         <p>
           La durée et les conditions de garantie dépendent du modèle acheté. La facture et les documents de garantie doivent être conservés pour toute demande de service après-vente.
@@ -309,18 +372,18 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
   },
   {
     id: "securite",
-    title: "Sécurité",
+    title: "Sécurité des échanges",
     icon: ShieldCheck,
     content: (
       <>
         <p>
-          Siesta Officiel accorde une attention particulière à la confidentialité des informations transmises sur le site. Les données demandées sont destinées aux opérations nécessaires au traitement des commandes et aux échanges avec le client.
+          Les informations transmises sur le site sont destinées aux opérations nécessaires au traitement des commandes et aux échanges avec le client.
         </p>
         <p>
-          Nous veillons à limiter l'accès aux informations aux personnes et prestataires qui en ont besoin pour assurer le service demandé. Aucun échange en ligne ne pouvant être garanti comme totalement exempt de risque, nous invitons les clients à ne pas transmettre de mots de passe ni d'informations confidentielles qui ne seraient pas nécessaires à leur demande.
+          L'accès à ces informations est limité aux personnes et prestataires qui en ont besoin pour assurer le service demandé. Aucun échange en ligne ne pouvant être garanti comme totalement exempt de risque, ne transmettez pas de mot de passe ni d'information confidentielle qui ne serait pas nécessaire à votre demande.
         </p>
         <p>
-          Pour toute question concernant la sécurité ou l'utilisation de vos informations, contactez notre service client au{" "}
+          Pour toute question sur l'utilisation de vos informations, contactez-nous au{" "}
           <a href="tel:+21699015100">+216 99 015 100</a>.
         </p>
       </>
@@ -333,16 +396,16 @@ const sections: { id?: string; title: string; icon: LucideIcon; content: ReactNo
     content: (
       <>
         <p>
-          Le site utilise le stockage du navigateur pour assurer certaines fonctions, comme mémoriser la langue choisie, conserver le panier et faciliter certaines étapes de commande ou de connexion.
+          Le site utilise le stockage du navigateur pour ses fonctions essentielles, notamment mémoriser la langue choisie et conserver le panier.
         </p>
         <p>
-          Des outils de mesure d'audience et de suivi publicitaire, notamment Google et Meta, sont également intégrés au site. Ces services peuvent utiliser des cookies ou des technologies similaires pour mesurer les visites et les interactions avec nos campagnes.
+          Des outils tiers, notamment Google Tag Manager et Meta Pixel, peuvent également être utilisés pour mesurer l'audience et les interactions avec nos campagnes. Ils peuvent déposer ou lire des cookies et utiliser des technologies similaires.
         </p>
         <p>
-          Vous pouvez gérer ou supprimer les cookies et les données de sites depuis les paramètres de votre navigateur. Le blocage du stockage local ou de certains cookies peut toutefois empêcher le bon fonctionnement de fonctionnalités telles que le panier, la mémorisation de la langue ou la connexion.
+          Vous pouvez supprimer ou bloquer les cookies et données de site depuis les paramètres de votre navigateur. Le blocage du stockage nécessaire peut empêcher le panier ou la mémorisation de la langue de fonctionner correctement.
         </p>
         <p>
-          Les traitements réalisés par ces services tiers sont également soumis à leurs propres politiques de confidentialité et paramètres de confidentialité.
+          Pour en savoir plus sur les traitements des services tiers, consultez leurs politiques de confidentialité et leurs paramètres de confidentialité.
         </p>
       </>
     ),
@@ -368,20 +431,26 @@ export default function MentionsLegales() {
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 md:py-16 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-12">
-        <aside className="h-fit rounded-2xl border border-border bg-card p-5 lg:sticky lg:top-28">
-          <h2 className="mb-4 text-sm font-bold uppercase tracking-wider text-muted-foreground">
-            Dans cette page
-          </h2>
-          <nav aria-label="Sommaire des mentions légales">
-            <ol className="space-y-1">
+      {/* items-start : indispensable pour que le sticky fonctionne dans une grille */}
+      <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-8 px-4 py-10 sm:py-14 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-10">
+        {/* Sommaire fixe : reste visible pendant le défilement, défile en interne s'il est trop long */}
+        <aside className="h-fit rounded-3xl border border-border/70 bg-card p-5 shadow-sm lg:sticky lg:top-28 lg:flex lg:max-h-[calc(100vh-8rem)] lg:flex-col">
+          <div className="mb-4 shrink-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Navigation</p>
+            <h2 className="mt-1 text-lg font-bold tracking-tight">Dans cette page</h2>
+          </div>
+          <nav
+            aria-label="Sommaire des mentions légales"
+            className="min-h-0 lg:flex-1 lg:overflow-y-auto"
+          >
+            <ol className="space-y-1 pr-1">
               {sections.map((section, index) => (
                 <li key={section.title}>
                   <a
                     href={`#${section.id || `mention-${index + 1}`}`}
-                    className="flex items-start gap-3 rounded-lg px-2 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
+                    className="group flex items-start gap-3 rounded-xl px-2.5 py-2.5 text-sm leading-5 text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="mt-0.5 text-xs font-bold text-primary">
+                    <span className="mt-0.5 text-[11px] font-bold tabular-nums text-primary/70 group-hover:text-primary">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     <span>{section.title}</span>
@@ -397,24 +466,43 @@ export default function MentionsLegales() {
             <section
               key={title}
               id={id || `mention-${index + 1}`}
-              className="scroll-mt-28 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7"
+              aria-labelledby={`${id || `mention-${index + 1}`}-title`}
+              className="scroll-mt-28 rounded-3xl border border-border/70 bg-card p-5 shadow-sm transition-shadow duration-300 hover:shadow-md sm:p-7 md:p-8"
             >
-              <div className="mb-5 flex items-start gap-4 border-b border-border/70 pb-5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <div className="mb-5 flex items-start gap-4 border-b border-border/70 pb-5 sm:mb-6 sm:pb-6">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/10">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-primary">
-                    Article {index + 1}
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+                    Rubrique {String(index + 1).padStart(2, "0")}
                   </p>
-                  <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">{title}</h2>
+                  <h2
+                    id={`${id || `mention-${index + 1}`}-title`}
+                    className="mt-1 text-xl font-bold tracking-tight sm:text-2xl"
+                  >
+                    {title}
+                  </h2>
                 </div>
               </div>
-              <div className="space-y-4 text-sm leading-7 text-muted-foreground [&_a]:font-semibold [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline [&_li]:pl-1 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+              <div className="space-y-4 text-[0.9375rem] leading-7 text-muted-foreground [&_a]:font-semibold [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline [&_dd]:break-words [&_h3]:text-foreground [&_li]:pl-1 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
                 {content}
               </div>
             </section>
           ))}
+          <div className="flex items-start gap-3 rounded-2xl border border-primary/10 bg-primary/5 p-5 text-sm leading-6 text-muted-foreground">
+            <Headset className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <p>
+              Une question sur votre commande ?{" "}
+              <a
+                className="font-semibold text-primary underline-offset-4 hover:underline"
+                href="tel:+21699015100"
+              >
+                Contactez notre service client au +216 99 015 100
+              </a>
+              . Les modalités propres à votre achat vous sont confirmées par notre équipe.
+            </p>
+          </div>
         </div>
       </div>
     </main>

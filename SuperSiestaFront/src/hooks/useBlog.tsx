@@ -8,6 +8,8 @@ export interface BlogPost {
   excerpt?: string
   content: string
   image_url?: string
+  video_url?: string | null
+  has_video?: boolean
   category: string
   tags?: string[]
   published: boolean
@@ -16,6 +18,13 @@ export interface BlogPost {
   published_at?: string
   created_at: string
   updated_at: string
+}
+
+export async function getBlogVideoStreamUrl(slug: string): Promise<string> {
+  const result = await api.get<{ stream_url: string }>(
+    `/blog-posts/${encodeURIComponent(slug)}/video-url`
+  )
+  return result.stream_url
 }
 
 export function useBlogPosts(params?: { category?: string; is_favorite?: boolean; per_page?: number }) {

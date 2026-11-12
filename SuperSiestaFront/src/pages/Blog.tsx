@@ -1,10 +1,113 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, Calendar, Tag, ArrowRight, ChevronRight, ChevronLeft, Star } from "lucide-react";
+import { Loader2, Calendar, Tag, ArrowRight, ChevronRight, ChevronLeft, Star, Play } from "lucide-react";
 import { motion } from "framer-motion";
 import useEmblaCarousel from "embla-carousel-react";
 import ResponsiveImage from "@/components/ResponsiveImage";
-import { useBlogPosts } from "@/hooks/useBlog";
+import { BlogPost, getBlogVideoStreamUrl, useBlogPosts } from "@/hooks/useBlog";
+import { getImageUrl } from "@/utils/imageUtils";
+
+interface BlogPostMediaProps {
+  post: BlogPost;
+  aspectClassName: string;
+  sizes: string;
+}
+
+function BlogPostMedia({ post, aspectClassName, sizes }: BlogPostMediaProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoRequested, setVideoRequested] = useState(false);
+  const [playbackError, setPlaybackError] = useState(false);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [isLoadingVideo, setIsLoadingVideo] = useState(false);
+  const hasVideo = Boolean(post.has_video || post.video_url);
+
+  useEffect(() => {
+    if (!videoUrl || !videoRef.current) return;
+
+    videoRef.current.load();
+    void videoRef.current.play().catch(() => setPlaybackError(true));
+  }, [videoUrl]);
+
+  const loadVideo = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setPlaybackError(false);
+    setVideoRequested(true);
+    setIsLoadingVideo(true);
+    try {
+      setVideoUrl(await getBlogVideoStreamUrl(post.slug));
+    } catch {
+      setPlaybackError(true);
+    } finally {
+      setIsLoadingVideo(false);
+    }
+  };
+
+  return (
+    <div className={`relative overflow-hidden ${aspectClassName}`}>
+      {hasVideo && (
+        <video
+          ref={videoRef}
+          src={videoUrl || undefined}
+          poster={videoUrl && post.image_url ? getImageUrl(post.image_url) : undefined}
+          controls={videoRequested}
+          controlsList="nodownload"
+          disablePictureInPicture
+          playsInline
+          preload={videoRequested ? "metadata" : "none"}
+          onClick={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+          onError={() => setPlaybackError(true)}
+          className={`${videoRequested ? "block" : "hidden"} h-full w-full bg-black object-contain`}
+          aria-label={`Vidéo de l’article ${post.title}`}
+        />
+      )}
+      {playbackError && videoRequested && (
+        <span role="status" className="absolute bottom-2 left-2 right-2 rounded bg-black/75 px-2 py-1 text-center text-xs text-white">
+          {videoUrl
+            ? "La lecture automatique a échoué. Utilisez les commandes du lecteur pour lancer la vidéo."
+            : "Impossible de charger la vidéo. Réessayez dans quelques instants."}
+        </span>
+      )}
+
+      {!videoRequested && post.image_url ? (
+        <ResponsiveImage
+          imagePath={post.image_url}
+          width={768}
+          widths={[384, 768, 1200]}
+          sizes={sizes}
+          alt=""
+          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+          loading="lazy"
+        />
+      ) : !videoRequested && !post.image_url ? (
+        <div className="flex h-full w-full items-center justify-center bg-muted">
+          {hasVideo ? (
+            <Play className="h-10 w-10 text-muted-foreground opacity-40" aria-hidden="true" />
+          ) : (
+            <Star className="h-10 w-10 text-muted-foreground opacity-20" aria-hidden="true" />
+          )}
+        </div>
+      ) : null}
+
+      {hasVideo && !videoRequested && (
+        <button
+          type="button"
+          onClick={loadVideo}
+          disabled={isLoadingVideo}
+          aria-label={`Lire la vidéo de l’article « ${post.title} »`}
+          className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-white"
+        >
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/95 text-primary shadow-lg transition-transform hover:scale-110">
+            {isLoadingVideo
+              ? <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+              : <Play className="ml-1 h-6 w-6 fill-current" aria-hidden="true" />}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
 
 const fadeInUp = {
   initial: { opacity: 0, y: 24 },
@@ -54,32 +157,15 @@ export default function Blog() {
                         to={`/blog/${post.slug}`}
                         className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300"
                       >
-                        {/* IMAGE */}
-                        <div className="relative overflow-hidden">
-                          <div className="aspect-[4/3] md:aspect-square">
-                            {post.image_url ? (
-                              <ResponsiveImage
-                                imagePath={post.image_url}
-                                width={768}
-                                widths={[384, 768, 1200]}
-                                sizes="(min-width: 1024px) 33vw, 85vw"
-                                alt=""
-                                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <div className="w-full h-full bg-muted flex items-center justify-center">
-                                <Star className="w-10 h-10 text-muted-foreground opacity-20" />
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Badges */}
-                          <div className="absolute top-3 left-3 flex gap-2">
-                            <span className="rounded-full bg-yellow-500 px-3 py-1 text-[9px] md:text-[10px] font-black uppercase text-white shadow">
-                              ★ Favori
-                            </span>
-                          </div>
+                        <div className="relative">
+                          <BlogPostMedia
+                            post={post}
+                            aspectClassName="aspect-[4/3] md:aspect-square"
+                            sizes="(min-width: 1024px) 33vw, 85vw"
+                          />
+                          <span className="absolute left-3 top-3 rounded-full bg-yellow-500 px-3 py-1 text-[9px] font-black uppercase text-white shadow md:text-[10px]">
+                            ★ Favori
+                          </span>
                         </div>
 
                         {/* CONTENU */}
@@ -157,28 +243,13 @@ export default function Blog() {
                   to={`/blog/${post.slug}`}
                   className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300"
                 >
-                  {/* IMAGE */}
-                  <div className="relative overflow-hidden">
-                    <div className="aspect-[4/3] md:aspect-square">
-                      {post.image_url ? (
-                        <ResponsiveImage
-                          imagePath={post.image_url}
-                          width={768}
-                          widths={[384, 768, 1200]}
-                          sizes="(min-width: 768px) 33vw, 50vw"
-                          alt=""
-                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-muted flex items-center justify-center">
-                          <Star className="w-10 h-10 text-muted-foreground opacity-20" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Catégorie */}
-                    <div className="absolute top-3 left-3">
+                  <div className="relative">
+                    <BlogPostMedia
+                      post={post}
+                      aspectClassName="aspect-[4/3] md:aspect-square"
+                      sizes="(min-width: 768px) 33vw, 50vw"
+                    />
+                    <div className="absolute left-3 top-3">
                       <span className="rounded-full bg-white/95 backdrop-blur-md px-3 py-1 text-[9px] md:text-[10px] font-black uppercase text-primary shadow">
                         {post.category === "conseil" ? "Conseil" : "Actualité"}
                       </span>

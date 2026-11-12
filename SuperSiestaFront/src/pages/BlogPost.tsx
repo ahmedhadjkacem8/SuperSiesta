@@ -1,7 +1,102 @@
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Loader2, ChevronLeft, Calendar, Tag, Share2 } from "lucide-react";
+import { Loader2, Play, ChevronLeft, Calendar, Tag, Share2 } from "lucide-react";
 import ResponsiveImage from "@/components/ResponsiveImage";
-import { useBlogPost } from "@/hooks/useBlog";
+import { getBlogVideoStreamUrl, useBlogPost } from "@/hooks/useBlog";
+import { getImageUrl } from "@/utils/imageUtils";
+
+function BlogPostVideo({ slug, title, imageUrl }: {
+  slug: string;
+  title: string;
+  imageUrl?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [autoPlayBlocked, setAutoPlayBlocked] = useState(false);
+
+  useEffect(() => {
+    if (!streamUrl || !videoRef.current) return;
+    void videoRef.current.play().catch(() => setAutoPlayBlocked(true));
+  }, [streamUrl]);
+
+  const loadVideo = async () => {
+    setIsLoading(true);
+    setLoadError(false);
+    setAutoPlayBlocked(false);
+    try {
+      setStreamUrl(await getBlogVideoStreamUrl(slug));
+    } catch {
+      setLoadError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="relative mb-8 overflow-hidden rounded-3xl bg-black">
+      {streamUrl ? (
+        <video
+          ref={videoRef}
+          src={streamUrl}
+          poster={imageUrl ? getImageUrl(imageUrl) : undefined}
+          controls
+          controlsList="nodownload"
+          disablePictureInPicture
+          playsInline
+          preload="metadata"
+          onContextMenu={(event) => event.preventDefault()}
+          onError={() => setLoadError(true)}
+          className="w-full max-h-[70vh] object-contain"
+          aria-label={`Vidéo de l’article ${title}`}
+        />
+      ) : (
+        <>
+          {imageUrl ? (
+            <ResponsiveImage
+              imagePath={imageUrl}
+              width={1200}
+              widths={[384, 768, 1200]}
+              sizes="(min-width: 1024px) 896px, 100vw"
+              alt=""
+              className="w-full max-h-[70vh] object-contain"
+            />
+          ) : (
+            <div className="flex aspect-video items-center justify-center">
+              <Play className="h-10 w-10 text-white/70" aria-hidden="true" />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={loadVideo}
+            disabled={isLoading}
+            aria-label={`Lire la vidéo de l’article « ${title} »`}
+            className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/25 disabled:cursor-wait"
+          >
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-primary shadow-lg">
+              {isLoading
+                ? <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" />
+                : <Play className="ml-1 h-7 w-7 fill-current" aria-hidden="true" />}
+            </span>
+          </button>
+        </>
+      )}
+      {loadError && (
+        <span role="status" className="absolute bottom-2 left-2 right-2 rounded bg-black/75 px-2 py-1 text-center text-xs text-white">
+          {streamUrl
+            ? "Impossible de charger la vidéo. Réessayez dans quelques instants."
+            : "Impossible d’obtenir l’accès à la vidéo. Réessayez dans quelques instants."}
+        </span>
+      )}
+      {autoPlayBlocked && !loadError && (
+        <span role="status" className="absolute bottom-2 left-2 right-2 rounded bg-black/75 px-2 py-1 text-center text-xs text-white">
+          Appuyez sur Lecture dans le lecteur pour démarrer la vidéo.
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function BlogPost() {
   const { slug } = useParams<{ slug: string }>();
@@ -38,7 +133,7 @@ export default function BlogPost() {
       </button>
 
       <article>
-        {post.image_url && (
+        {post.image_url && !post.has_video && !post.video_url && (
           <div className="aspect-square rounded-3xl overflow-hidden mb-8 bg-muted">
             <ResponsiveImage
               imagePath={post.image_url}
@@ -49,6 +144,14 @@ export default function BlogPost() {
               className="w-full h-full object-cover"
             />
           </div>
+        )}
+
+        {(post.has_video || post.video_url) && (
+          <BlogPostVideo
+            slug={post.slug}
+            title={post.title}
+            imageUrl={post.image_url}
+          />
         )}
 
         <div className="flex items-center gap-3 mb-4">

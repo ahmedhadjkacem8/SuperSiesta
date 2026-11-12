@@ -209,6 +209,16 @@ Query parameters:
 - `per_page` - Items per page
 
 Admins see all posts (published and draft).
+Public responses expose `has_video` instead of the stored video path.
+
+#### Get a Temporary Blog Video URL
+```
+GET /api/blog-posts/{slug}/video-url
+```
+
+Returns a signed `stream_url` that expires after 30 minutes. Use this endpoint
+only when the visitor starts playback. The signed stream supports browser range
+requests; direct blog-video paths are not served.
 
 #### Get Blog Post
 ```
@@ -218,18 +228,17 @@ GET /api/blog-posts/{id}
 #### Create Blog Post (Admin only)
 ```
 POST /api/blog-posts
-Content-Type: application/json
+Content-Type: multipart/form-data
 
-{
-  "title": "string",
-  "slug": "string (unique)",
-  "excerpt": "string (optional)",
-  "content": "string (markdown)",
-  "image_url": "url (optional)",
-  "category": "blog",
-  "tags": ["array (optional)"],
-  "published": boolean
-}
+- `title` - string
+- `slug` - unique string
+- `excerpt` - optional string
+- `content` - markdown string
+- `image_url` - optional image file
+- `video_url` - optional MP4, WebM, MOV, or AVI file (maximum 200 MB)
+- `category` - `blog` or `conseil`
+- `tags[]` - optional tags
+- `published` - boolean
 ```
 
 #### Update Blog Post (Admin only)
