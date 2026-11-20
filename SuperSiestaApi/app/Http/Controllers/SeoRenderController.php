@@ -110,6 +110,7 @@ class SeoRenderController extends Controller
 <html lang="fr">
 <head>
     <meta charset="UTF-8" />
+    <meta name="facebook-domain-verification" content="jfk6m2ea23p1idt9zny0pqmps6a5wg" />
     <title>{$title}</title>
     <meta name="description" content="{$description}" />
     <meta name="robots" content="{$robots}" />
