@@ -3,7 +3,8 @@ import {
   Clock, FileText, Phone, MapPin, User, Mail, 
   Download, Printer, AlertCircle, CheckCircle2, 
   Truck, XCircle, CheckCircle, ChevronRight, Info,
-  Package, Calendar, CreditCard, Receipt, Loader2, Navigation
+  Package, Calendar, CreditCard, Receipt, Loader2, Navigation,
+  Pencil, Save, X, Plus,
 } from 'lucide-react';
 // Progress bar moved to Delivery Note UI
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 import { useOrders, type Order, type OrderItem } from '@/hooks/useOrders';
+import { useOptimizedProducts } from '@/hooks/useOptimizedProducts';
 
 interface Invoice {
   id: string;
@@ -26,6 +28,30 @@ interface Invoice {
 interface DeliveryNote {
   id: string;
   delivery_number: string;
+}
+
+interface ContactForm {
+  full_name: string;
+  email: string;
+  phone: string;
+  phone2: string;
+  address: string;
+  city: string;
+  latitude: string;
+  longitude: string;
+}
+
+interface ItemEditForm {
+  id: string;
+  product_id: string;
+  size_id: string;
+}
+
+interface NewItemEditForm {
+  key: string;
+  product_id: string;
+  size_id: string;
+  quantity: number;
 }
 
 interface Props {
@@ -45,6 +71,13 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
   const [selectedPaymentProofPreview, setSelectedPaymentProofPreview] = useState<string | null>(null);
   const [uploadingPaymentProof, setUploadingPaymentProof] = useState(false);
   const [zoomedPaymentProof, setZoomedPaymentProof] = useState<{ src: string; isPdf: boolean } | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [savingChanges, setSavingChanges] = useState(false);
+  const [contactForm, setContactForm] = useState<ContactForm | null>(null);
+  const [itemForms, setItemForms] = useState<ItemEditForm[]>([]);
+  const [originalItemForms, setOriginalItemForms] = useState<ItemEditForm[]>([]);
+  const [newItemForms, setNewItemForms] = useState<NewItemEditForm[]>([]);
+  const { products, loading: productsLoading, error: productsError } = useOptimizedProducts(undefined, { preloadAll: true, maxPerPage: 10000 });
 
   // Fetch order and items
   useEffect(() => {
@@ -111,9 +144,123 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
     }
   };
 
+  const startEditing = () => {
+    if (!order) return;
+    setContactForm({
+      full_name: order.full_name || '',
+      email: order.email || '',
+      phone: order.phone || '',
+      phone2: order.phone2 || '',
+      address: order.address || '',
+      city: order.city || '',
+      latitude: order.latitude == null ? '' : String(order.latitude),
+      longitude: order.longitude == null ? '' : String(order.longitude),
+    });
+    const currentItemForms = items.map((item) => {
+      const product = products.find((candidate) => candidate.id === item.product_id);
+      return {
+        id: item.id,
+        product_id: item.product_id || '',
+        size_id: product?.sizes.find((size) => size.label === item.size_label)?.id || '',
+      };
+    });
+    setItemForms(currentItemForms);
+    setOriginalItemForms(currentItemForms);
+    setNewItemForms([]);
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setIsEditing(false);
+    setContactForm(null);
+    setItemForms([]);
+    setOriginalItemForms([]);
+    setNewItemForms([]);
+  };
+
+  const saveChanges = async () => {
+    if (!order || !contactForm) return;
+    if (!contactForm.full_name.trim() || !contactForm.phone.trim() || !contactForm.city.trim()) {
+      toast.error('Le nom, le téléphone et la ville sont obligatoires');
+      return;
+    }
+    const changedItems = itemForms.filter((item) => {
+      const original = originalItemForms.find((candidate) => candidate.id === item.id);
+      return !original || item.product_id !== original.product_id || item.size_id !== original.size_id;
+    });
+    if (changedItems.some((item) => !item.product_id || !item.size_id)) {
+      toast.error('Veuillez sélectionner un matelas et une dimension pour chaque article modifié');
+      return;
+    }
+    if (newItemForms.some((item) => !item.product_id || !item.size_id || item.quantity < 1)) {
+      toast.error('Veuillez sélectionner un produit, une dimension et une quantité valide pour chaque nouvel article');
+      return;
+    }
+
+    try {
+      setSavingChanges(true);
+      const payload = {
+        ...contactForm,
+        email: contactForm.email || null,
+        phone2: contactForm.phone2 || null,
+        address: contactForm.address || null,
+        latitude: contactForm.latitude === '' ? null : Number(contactForm.latitude),
+        longitude: contactForm.longitude === '' ? null : Number(contactForm.longitude),
+        ...(changedItems.length || newItemForms.length
+          ? {
+              items: [
+                ...changedItems.map(({ id, product_id, size_id }) => ({ id, product_id, size_id })),
+                ...newItemForms.map(({ product_id, size_id, quantity }) => ({ product_id, size_id, quantity })),
+              ],
+            }
+          : {}),
+      };
+      await api.put(`/orders/${order.id}`, payload);
+      await fetchOrderData();
+      cancelEditing();
+      toast.success('Commande modifiée. Les anciennes informations sont conservées dans l’historique.');
+      onRefresh?.();
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Erreur lors de la modification de la commande');
+    } finally {
+      setSavingChanges(false);
+    }
+  };
+
+  const setItemProduct = (itemId: string, productId: string) => {
+    const product = products.find((candidate) => candidate.id === productId);
+    setItemForms((current) => current.map((item) =>
+      item.id === itemId
+        ? { ...item, product_id: productId, size_id: product?.sizes[0]?.id || '' }
+        : item
+    ));
+  };
+
+  const addNewItem = () => {
+    setNewItemForms((current) => [
+      ...current,
+      { key: crypto.randomUUID(), product_id: '', size_id: '', quantity: 1 },
+    ]);
+  };
+
+  const setNewItemProduct = (key: string, productId: string) => {
+    const product = products.find((candidate) => candidate.id === productId);
+    setNewItemForms((current) => current.map((item) =>
+      item.key === key
+        ? { ...item, product_id: productId, size_id: product?.sizes[0]?.id || '' }
+        : item
+    ));
+  };
+
+  const orderCanBeEdited = order?.status === 'en_attente' && !order.delivery_note_id;
+
   const hasSurCommande = useMemo(() => items.some(item => Number(item.unit_price || (item as any).price || 0) === 0), [items]);
 
   const updateItemPrice = async (itemId: string, newPrice: number) => {
+    if (!orderCanBeEdited) {
+      toast.error('Seules les commandes en attente sans bon de livraison peuvent être modifiées.');
+      return;
+    }
     if (!order || newPrice < 0) {
       toast.error('Veuillez entrer un prix valide');
       return;
@@ -269,6 +416,7 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
   };
 
   const currentStatus = statusConfig[order.status] || statusConfig.en_attente;
+  const canEditOrder = orderCanBeEdited;
 
   const HeaderIcon = (currentStatus.icon || Clock) as any;
   const TrackIcon = (statusConfig[order.status]?.icon || Clock) as any;
@@ -303,6 +451,29 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
             <p className="text-xs text-muted-foreground uppercase font-semibold">Total TTC</p>
             <p className="text-2xl font-black text-primary">{formatPrice(order.total)}</p>
           </div>
+          {isEditing ? (
+            <div className="flex flex-col gap-2">
+              <Button size="sm" onClick={() => void saveChanges()} disabled={savingChanges}>
+                <Save className="mr-2 h-4 w-4" />
+                {savingChanges ? 'Enregistrement...' : 'Enregistrer'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={cancelEditing} disabled={savingChanges}>
+                <X className="mr-2 h-4 w-4" /> Annuler
+              </Button>
+            </div>
+          ) : canEditOrder ? (
+            <div className="flex flex-col items-start gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={startEditing}
+                disabled={productsLoading || !!productsError}
+              >
+                <Pencil className="mr-2 h-4 w-4" />
+                {productsLoading ? 'Chargement...' : productsError ? 'Catalogue indisponible' : 'Modifier'}
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -336,16 +507,16 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                           size="sm" 
                           variant="default" 
                           onClick={() => updateStatus('accepté')}
-                          disabled={hasSurCommande}
+                          disabled={hasSurCommande || isEditing}
                           title={hasSurCommande ? "Veuillez définir les prix 'sur commande' avant d'accepter" : ""}
                         >
                           Accepter
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => updateStatus('annulée')}>Annuler</Button>
+                        <Button size="sm" variant="outline" onClick={() => updateStatus('annulée')} disabled={isEditing}>Annuler</Button>
                       </>
                     )}
                     {order.status === 'accepté' && (
-                      <Button size="sm" variant="outline" onClick={() => updateStatus('annulée')}>Annuler</Button>
+                      <Button size="sm" variant="outline" onClick={() => updateStatus('annulée')} disabled={isEditing}>Annuler</Button>
                     )}
                   </div>
                 </div>
@@ -358,7 +529,7 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-primary" />
-                Articles commandés ({items.length})
+                Articles commandés ({items.length + newItemForms.length})
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -386,12 +557,41 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-sm truncate">{item.product_name}</p>
+                      {isEditing ? (
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          <select
+                            className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-xs"
+                            aria-label={`Matelas de l’article ${item.product_name}`}
+                            value={itemForms.find((editItem) => editItem.id === item.id)?.product_id || ''}
+                            onChange={(event) => setItemProduct(item.id, event.target.value)}
+                          >
+                            <option value="">Choisir un matelas</option>
+                            {products.map((product) => (
+                              <option key={product.id} value={product.id}>{product.name}</option>
+                            ))}
+                          </select>
+                          <select
+                            className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-xs"
+                            aria-label={`Dimension de l’article ${item.product_name}`}
+                            value={itemForms.find((editItem) => editItem.id === item.id)?.size_id || ''}
+                            onChange={(event) => setItemForms((current) => current.map((editItem) =>
+                              editItem.id === item.id ? { ...editItem, size_id: event.target.value } : editItem
+                            ))}
+                          >
+                            <option value="">Choisir une dimension</option>
+                            {products.find((product) => product.id === itemForms.find((editItem) => editItem.id === item.id)?.product_id)?.sizes.map((size) => (
+                              <option key={size.id} value={size.id}>{size.label} ({formatPrice(size.price)})</option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
                       <div className="flex items-center gap-2 mt-1">
                         <Badge variant="secondary" className="text-[10px] h-4 py-0 leading-none">
                           Taille: {item.size_label}
                         </Badge>
                         <span className="text-xs text-muted-foreground">× {item.quantity}</span>
                       </div>
+                      )}
                       <div className="text-[11px] text-muted-foreground mt-1">
                         {(() => {
                           const currentPrice = Number(item.unit_price ?? (item as any).price ?? 0);
@@ -400,7 +600,7 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                               <span className="text-[9px] font-black text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded uppercase w-fit">
                                 Prix à définir (Sur commande)
                               </span>
-                              <div className="flex items-center gap-2">
+                              {canEditOrder ? <div className="flex items-center gap-2">
                                 <Input 
                                   type="number" 
                                   placeholder="Entrez le prix" 
@@ -418,12 +618,14 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                                 <span className="text-[10px] font-medium text-muted-foreground italic">
                                   ↵ Entrée pour valider
                                 </span>
-                              </div>
+                              </div> : (
+                                <span className="text-[10px] text-muted-foreground">Modification indisponible pour cette commande.</span>
+                              )}
                             </div>
                           ) : (
                             <div className="flex items-center gap-2">
                               <span>Unité: {formatPrice(item.unit_price)}</span>
-                              {order.status === 'en_attente' && (
+                              {canEditOrder && (
                                 <button 
                                   onClick={() => updateItemPrice(item.id, 0)}
                                   className="text-[10px] text-primary hover:underline font-bold bg-primary/5 px-1.5 py-0.5 rounded"
@@ -442,6 +644,60 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                     </div>
                   </div>
                 ))}
+                {isEditing && newItemForms.map((item) => (
+                  <div key={item.key} className="rounded-lg border border-dashed border-primary/40 bg-primary/5 p-3">
+                    <div className="grid gap-2 sm:grid-cols-[1fr_1fr_100px_auto]">
+                      <select
+                        className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-xs"
+                        aria-label="Nouveau produit"
+                        value={item.product_id}
+                        onChange={(event) => setNewItemProduct(item.key, event.target.value)}
+                      >
+                        <option value="">Choisir un produit</option>
+                        {products.map((product) => (
+                          <option key={product.id} value={product.id}>{product.name}</option>
+                        ))}
+                      </select>
+                      <select
+                        className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-xs"
+                        aria-label="Dimension du nouveau produit"
+                        value={item.size_id}
+                        onChange={(event) => setNewItemForms((current) => current.map((draft) =>
+                          draft.key === item.key ? { ...draft, size_id: event.target.value } : draft
+                        ))}
+                      >
+                        <option value="">Choisir une dimension</option>
+                        {products.find((product) => product.id === item.product_id)?.sizes.map((size) => (
+                          <option key={size.id} value={size.id}>{size.label} ({formatPrice(size.price)})</option>
+                        ))}
+                      </select>
+                      <Input
+                        type="number"
+                        min={1}
+                        aria-label="Quantité du nouveau produit"
+                        className="h-9"
+                        value={item.quantity}
+                        onChange={(event) => setNewItemForms((current) => current.map((draft) =>
+                          draft.key === item.key ? { ...draft, quantity: Number(event.target.value) } : draft
+                        ))}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Retirer ce nouveau produit"
+                        onClick={() => setNewItemForms((current) => current.filter((draft) => draft.key !== item.key))}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                {isEditing && (
+                  <Button type="button" size="sm" variant="outline" className="w-full" onClick={addNewItem}>
+                    <Plus className="mr-2 h-4 w-4" /> Ajouter un produit
+                  </Button>
+                )}
               </div>
 
               {(order.requires_special_discount || order.has_payment_proof) && (
@@ -516,6 +772,11 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                 </div>
               )}
               
+              {isEditing && (order.delivery_note_id || order.invoice_id) && (
+                <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  Les documents déjà générés (facture ou bon de livraison) conservent leurs informations d’origine. La modification de la commande est tracée séparément.
+                </p>
+              )}
               <div className="mt-4 p-4 rounded-xl bg-primary/5 border border-primary/10">
                 <div className="flex justify-between items-center text-sm mb-1">
                   <span className="text-muted-foreground font-medium">Sous-total (HT)</span>
@@ -553,9 +814,39 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
               <CardTitle className="text-sm font-semibold flex items-center gap-2 py-0.5">
                 <User className="w-4 h-4 text-primary" />
                 Informations Client
+                {order.modifications?.length ? (
+                  <Badge variant="secondary" className="ml-auto bg-amber-100 text-amber-800">
+                    Modifiée
+                  </Badge>
+                ) : null}
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 space-y-4">
+              {isEditing && contactForm ? (
+                <div className="space-y-3">
+                  {([
+                    ['full_name', 'Nom complet'],
+                    ['email', 'Email'],
+                    ['phone', 'Téléphone'],
+                    ['phone2', 'Téléphone secondaire'],
+                    ['address', 'Adresse'],
+                    ['city', 'Ville'],
+                    ['latitude', 'Latitude'],
+                    ['longitude', 'Longitude'],
+                  ] as const).map(([field, label]) => (
+                    <label key={field} className="block space-y-1">
+                      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+                      <Input
+                        type={field === 'latitude' || field === 'longitude' ? 'number' : 'text'}
+                        step={field === 'latitude' || field === 'longitude' ? 'any' : undefined}
+                        value={contactForm[field]}
+                        onChange={(event) => setContactForm((current) => current ? { ...current, [field]: event.target.value } : current)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              ) : (
+              <>
               <div className="flex items-start gap-4">
                 <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                   <User className="w-4 h-4 text-primary" />
@@ -623,6 +914,8 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                   </p>
                 </div>
               )}
+              </>
+              )}
             </CardContent>
           </Card>
 
@@ -676,7 +969,7 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                     variant="secondary"
                     onClick={generateDeliveryNote}
                     disabled={
-                      generating === 'delivery' || !canGenerateDeliveryNote() || !!order.delivery_note_id || hasSurCommande
+                      generating === 'delivery' || !canGenerateDeliveryNote() || !!order.delivery_note_id || hasSurCommande || isEditing
                     }
                     className="w-full h-8 text-[11px] font-bold"
                   >
@@ -703,6 +996,65 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
           </Card>
         </div>
       </div>
+
+      {!!order.modifications?.length && (
+        <Card className="border-amber-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Clock className="h-4 w-4 text-amber-600" />
+              Historique des modifications
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {order.modifications.map((modification) => (
+              <div key={modification.id} className="border-l-2 border-amber-300 pl-4">
+                <p className="text-xs font-semibold">
+                  {new Date(modification.created_at).toLocaleString('fr-FR')}
+                  {modification.user?.name ? ` · ${modification.user.name}` : ''}
+                </p>
+                <div className="mt-2 space-y-2 text-xs">
+                  {Object.entries(modification.changes.contact || {}).map(([field, change]) => (
+                    <p key={field}>
+                      <span className="font-medium">{({
+                        full_name: 'Nom',
+                        email: 'Email',
+                        phone: 'Téléphone',
+                        phone2: 'Téléphone secondaire',
+                        address: 'Adresse',
+                        city: 'Ville',
+                        latitude: 'Latitude',
+                        longitude: 'Longitude',
+                        notes: 'Instructions',
+                      } as Record<string, string>)[field] || field} :</span>{' '}
+                      <span className="text-muted-foreground">{String(change.before ?? '—')}</span>
+                      {' → '}
+                      <span>{String(change.after ?? '—')}</span>
+                    </p>
+                  ))}
+                  {(modification.changes.items || []).map((change) => (
+                    <p key={change.id}>
+                      <span className="font-medium">{change.before ? 'Matelas :' : 'Produit ajouté :'}</span>{' '}
+                      <span className="text-muted-foreground">
+                        {[change.before?.product_name, change.before?.size_label].filter(Boolean).join(' · ') || '—'}
+                      </span>
+                      {' → '}
+                      <span>{[change.after.product_name, change.after.size_label].filter(Boolean).join(' · ') || '—'}</span>
+                      {typeof change.after.quantity === 'number' && (
+                        <span className="ml-1">× {change.after.quantity}</span>
+                      )}
+                      {change.before && change.before.unit_price !== change.after.unit_price && (
+                        <span className="ml-1 text-muted-foreground">
+                          ({formatPrice(Number(change.before.unit_price || 0))} → {formatPrice(Number(change.after.unit_price || 0))})
+                        </span>
+                      )}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {onClose && (
         <div className="flex justify-center pt-4">

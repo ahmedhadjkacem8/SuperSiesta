@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Order;
+use App\Models\OrderModification;
+use App\Models\OrderItem;
 use App\Models\Invoice;
 use App\Models\Compteur;
 use App\Models\Quote;
@@ -43,6 +45,17 @@ class OrderController extends BaseController
         }
 
         return false;
+    }
+
+    private function ensureOrderIsEditable(Order $order, ?string $requestedStatus = null): void
+    {
+        if (
+            $order->status !== 'en_attente'
+            || ($requestedStatus !== null && $requestedStatus !== 'en_attente')
+            || $order->deliveryNotes()->exists()
+        ) {
+            abort(409, 'Seules les commandes en attente sans bon de livraison peuvent être modifiées.');
+        }
     }
 
     public function nextNumber(): JsonResponse
@@ -164,7 +177,7 @@ class OrderController extends BaseController
     {
         $this->authorize('view', $order);
 
-        $order->load('items', 'invoice', 'quote', 'deliveryNotes');
+        $order->load('items', 'invoice', 'quote', 'deliveryNotes', 'modifications');
         $order->setAttribute(
             'has_payment_proof',
             $order->payment_proof_path !== null && Storage::disk('local')->exists($order->payment_proof_path)
@@ -524,20 +537,150 @@ class OrderController extends BaseController
         $this->authorize('update', $order);
 
         $validated = $request->validate([
-            'status' => 'string|in:en_attente,accepté,annulée',
-            'full_name' => 'string|max:255',
-            'phone' => 'string|max:20',
-            'address' => 'string|max:255',
-            'city' => 'string|max:100',
-            'notes' => 'nullable|string',
+            'status' => 'sometimes|string|in:en_attente,accepté,annulée',
+            'full_name' => 'sometimes|string|max:255',
+            'email' => 'sometimes|nullable|email|max:255',
+            'phone' => 'sometimes|string|max:20',
+            'phone2' => 'sometimes|nullable|string|max:20',
+            'address' => 'sometimes|nullable|string|max:255',
+            'city' => 'sometimes|string|max:100',
+            'latitude' => 'sometimes|nullable|numeric|between:-90,90',
+            'longitude' => 'sometimes|nullable|numeric|between:-180,180',
+            'notes' => 'sometimes|nullable|string',
+            'items' => 'sometimes|array|min:1',
+            'items.*.id' => 'sometimes|nullable|uuid|exists:order_items,id',
+            'items.*.product_id' => 'required_with:items|uuid|exists:products,id',
+            'items.*.size_id' => 'required_with:items|uuid|exists:product_sizes,id',
+            'items.*.quantity' => 'sometimes|integer|min:1',
         ]);
 
         if (($validated['status'] ?? null) === 'accepté') {
             $this->authorize('approve', $order);
         }
 
+        $editableFields = [
+            'full_name',
+            'email',
+            'phone',
+            'phone2',
+            'address',
+            'city',
+            'latitude',
+            'longitude',
+            'notes',
+        ];
+        $contactChanges = [];
+        foreach (array_intersect_key($validated, array_flip($editableFields)) as $field => $newValue) {
+            $oldValue = $order->getAttribute($field);
+            if ((string) ($oldValue ?? '') !== (string) ($newValue ?? '')) {
+                $contactChanges[$field] = ['before' => $oldValue, 'after' => $newValue];
+            }
+        }
+
+        $itemChanges = [];
+        $hasContentChanges = (bool) $contactChanges || array_key_exists('items', $validated);
+        if ($hasContentChanges) {
+            $this->authorize('modifyDetails', $order);
+            $this->ensureOrderIsEditable($order, $validated['status'] ?? $order->status);
+        }
+
         $oldStatus = $order->status;
-        $order->update($validated);
+        DB::transaction(function () use ($validated, $order, $contactChanges, &$itemChanges, $request) {
+            $orderFields = array_intersect_key($validated, array_flip([
+                'status',
+                'full_name',
+                'email',
+                'phone',
+                'phone2',
+                'address',
+                'city',
+                'latitude',
+                'longitude',
+                'notes',
+            ]));
+            $order->fill($orderFields);
+
+            foreach ($validated['items'] ?? [] as $itemData) {
+                $product = Product::with('sizes')->findOrFail($itemData['product_id']);
+                $size = $product->sizes->firstWhere('id', $itemData['size_id']);
+                if (!$size) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'items' => 'La dimension sélectionnée ne correspond pas au matelas choisi.',
+                    ]);
+                }
+                if (empty($itemData['id'])) {
+                    $quantity = $itemData['quantity'] ?? 1;
+                    $item = $order->items()->create([
+                        'product_id' => $product->id,
+                        'product_name' => $product->name,
+                        'product_image' => $product->image,
+                        'size_label' => $size->label,
+                        'unit_price' => $size->price,
+                        'quantity' => $quantity,
+                        'total' => (float) $size->price * $quantity,
+                        'grammage' => $product->grammage,
+                    ]);
+                    $itemChanges[] = [
+                        'id' => $item->id,
+                        'before' => null,
+                        'after' => [
+                            'product_id' => $product->id,
+                            'product_name' => $product->name,
+                            'product_image' => $product->image,
+                            'size_label' => $size->label,
+                            'unit_price' => (float) $size->price,
+                            'quantity' => (int) $quantity,
+                        ],
+                    ];
+                    continue;
+                }
+
+                $item = $order->items()->findOrFail($itemData['id']);
+                $before = [
+                    'product_id' => $item->product_id,
+                    'product_name' => $item->product_name,
+                    'product_image' => $item->product_image,
+                    'size_label' => $item->size_label,
+                    'unit_price' => (float) $item->unit_price,
+                ];
+                $after = [
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'product_image' => $product->image,
+                    'size_label' => $size->label,
+                    'unit_price' => (float) $size->price,
+                ];
+
+                if ($before !== $after) {
+                    $item->fill($after);
+                    $item->total = (float) $size->price * $item->quantity;
+                    $item->save();
+                    $itemChanges[] = [
+                        'id' => $item->id,
+                        'before' => $before,
+                        'after' => $after,
+                    ];
+                }
+            }
+
+            $order->save();
+
+            if ($itemChanges) {
+                $subtotal = $order->items()->sum('total');
+                $order->update(['subtotal' => $subtotal, 'total' => $subtotal]);
+            }
+
+            if ($contactChanges || $itemChanges) {
+                OrderModification::create([
+                    'order_id' => $order->id,
+                    'user_id' => $request->user()->id,
+                    'changes' => [
+                        'contact' => $contactChanges,
+                        'items' => $itemChanges,
+                    ],
+                ]);
+            }
+        });
 
         // Lors du changement vers 'accepté', générer un BL si nécessaire (logique plus bas)
 
@@ -581,7 +724,7 @@ class OrderController extends BaseController
             $this->queueMetaPurchase($order);
         }
 
-        return $this->sendResponse($order->load('invoice'), 'Order updated successfully');
+        return $this->sendResponse($order->load('invoice', 'items', 'modifications'), 'Order updated successfully');
     }
 
     private function queueMetaPurchase(Order $order): void
@@ -720,26 +863,55 @@ class OrderController extends BaseController
     /**
      * Update an individual order item's price and recalculate order totals.
      */
-    public function updateItem(Request $request, Order $order, \App\Models\OrderItem $item): JsonResponse
+    public function updateItem(Request $request, Order $order, OrderItem $item): JsonResponse
     {
-        $this->authorize('update', $order);
+        $this->authorize('modifyDetails', $order);
+        $this->ensureOrderIsEditable($order);
+        $item = $order->items()->findOrFail($item->id);
 
         $validated = $request->validate([
             'unit_price' => 'required|numeric|min:0',
         ]);
 
-        // Update item price and total
-        $item->update([
-            'unit_price' => $validated['unit_price'],
-            'total' => $validated['unit_price'] * $item->quantity,
-        ]);
+        $before = [
+            'product_id' => $item->product_id,
+            'product_name' => $item->product_name,
+            'size_label' => $item->size_label,
+            'unit_price' => (float) $item->unit_price,
+        ];
 
-        // Recalculate order subtotal and total
-        $newSubtotal = $order->items()->sum('total');
-        $order->update([
-            'subtotal' => $newSubtotal,
-            'total' => $newSubtotal,
-        ]);
+        DB::transaction(function () use ($validated, $item, $order, $before, $request) {
+            $item->update([
+                'unit_price' => $validated['unit_price'],
+                'total' => $validated['unit_price'] * $item->quantity,
+            ]);
+
+            $newSubtotal = $order->items()->sum('total');
+            $order->update([
+                'subtotal' => $newSubtotal,
+                'total' => $newSubtotal,
+            ]);
+
+            if ($before['unit_price'] !== (float) $item->unit_price) {
+                OrderModification::create([
+                    'order_id' => $order->id,
+                    'user_id' => $request->user()->id,
+                    'changes' => [
+                        'contact' => [],
+                        'items' => [[
+                            'id' => $item->id,
+                            'before' => $before,
+                            'after' => [
+                                'product_id' => $item->product_id,
+                                'product_name' => $item->product_name,
+                                'size_label' => $item->size_label,
+                                'unit_price' => (float) $item->unit_price,
+                            ],
+                        ]],
+                    ],
+                ]);
+            }
+        });
 
         return $this->sendResponse($item, 'Order item updated successfully');
     }

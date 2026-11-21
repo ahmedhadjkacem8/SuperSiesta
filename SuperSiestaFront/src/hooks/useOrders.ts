@@ -7,7 +7,7 @@ export interface Order {
   order_number: string;
   status: 'en_attente' | 'accepté' | 'annulée';
   full_name: string;
-  email: string;
+  email: string | null;
   phone: string;
   phone2?: string | null;
   address: string;
@@ -33,10 +33,26 @@ export interface Order {
   bl_contact?: string | null;
   requires_special_discount?: boolean;
   has_payment_proof?: boolean;
+  modifications?: OrderModification[];
+}
+
+export interface OrderModification {
+  id: string;
+  created_at: string;
+  user?: { id: string; name: string } | null;
+  changes: {
+    contact?: Record<string, { before: unknown; after: unknown }>;
+    items?: Array<{
+      id: string;
+      before: Record<string, unknown> | null;
+      after: Record<string, unknown>;
+    }>;
+  };
 }
 
 export interface OrderItem {
   id: string;
+  product_id?: string | null;
   product_name: string;
   product_image: string | null;
   size_label: string;

@@ -98,6 +98,11 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function modifications(): HasMany
+    {
+        return $this->hasMany(OrderModification::class)->with('user')->latest();
+    }
+
     public function deliveryNotes(): HasMany
     {
         return $this->hasMany(DeliveryNote::class);
