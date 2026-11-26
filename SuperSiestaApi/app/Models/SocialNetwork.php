@@ -10,7 +10,19 @@ class SocialNetwork extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'url', 'icon_id', 'is_active'];
+    protected $fillable = [
+        'name',
+        'url',
+        'icon_id',
+        'is_active',
+        'show_in_header',
+        'footer_block_title',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'show_in_header' => 'boolean',
+    ];
 
     public function icon(): BelongsTo
     {

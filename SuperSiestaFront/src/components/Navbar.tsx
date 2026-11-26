@@ -125,7 +125,7 @@ export default function Navbar() {
 
           {/* Socials */}
           <div className="hidden lg:flex items-center gap-1.5">
-            {socials.filter(s => s.is_active).slice(0, 3).map((s) => {
+            {socials.filter(s => s.is_active && s.show_in_header).slice(0, 3).map((s) => {
               const isWhatsapp = s.name.toLowerCase().includes('whatsapp') || s.icon?.lucide_name?.toLowerCase().includes('message');
               return (
                 <a

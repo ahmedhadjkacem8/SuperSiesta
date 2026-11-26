@@ -196,8 +196,11 @@ export default function AdminSettings() {
     name: "",
     url: "",
     icon_id: "",
-    is_active: true
+    is_active: true,
+    show_in_header: false,
+    footer_block_title: ""
   });
+  const [draggedSocialId, setDraggedSocialId] = useState<number | null>(null);
 
   const { data: gammesData } = useGammes();
   const { data: postsData } = useBlogPosts();
@@ -653,6 +656,34 @@ export default function AdminSettings() {
     } catch { toast.error("Erreur"); }
   };
 
+  const handleSocialDrop = async (targetTitle: string) => {
+    if (draggedSocialId === null) return;
+
+    const social = socials.find((item) => item.id === draggedSocialId);
+    const footerBlockTitle = targetTitle === "Réseaux sociaux" ? "" : targetTitle;
+    if (!social || (social.footer_block_title?.trim() || "Réseaux sociaux") === targetTitle) {
+      setDraggedSocialId(null);
+      return;
+    }
+
+    try {
+      await api.put(`/social-networks/${draggedSocialId}`, {
+        name: social.name,
+        url: social.url,
+        icon_id: social.icon_id,
+        is_active: social.is_active,
+        show_in_header: social.show_in_header,
+        footer_block_title: footerBlockTitle,
+      });
+      toast.success(`Réseau déplacé vers « ${targetTitle} »`);
+      await loadSocials();
+    } catch {
+      toast.error("Impossible de déplacer le réseau");
+    } finally {
+      setDraggedSocialId(null);
+    }
+  };
+
   const handleSocialSave = async () => {
     if (!socialForm.name.trim() || !socialForm.url.trim() || !socialForm.icon_id) {
       return toast.error("Veuillez remplir tous les champs");
@@ -666,7 +697,7 @@ export default function AdminSettings() {
         toast.success("Réseau social ajouté");
       }
       setSocialOpen(false);
-      setSocialForm({ name: "", url: "", icon_id: "", is_active: true });
+      setSocialForm({ name: "", url: "", icon_id: "", is_active: true, show_in_header: false, footer_block_title: "" });
       setSocialEditing(null);
       loadSocials();
     } catch { toast.error("Erreur d'enregistrement"); }
@@ -1532,7 +1563,7 @@ export default function AdminSettings() {
               </div>
               <Dialog open={socialOpen} onOpenChange={(v) => {
                 setSocialOpen(v);
-                if (!v) { setSocialEditing(null); setSocialForm({ name: "", url: "", icon_id: "", is_active: true }); }
+                if (!v) { setSocialEditing(null); setSocialForm({ name: "", url: "", icon_id: "", is_active: true, show_in_header: false, footer_block_title: "" }); }
               }}>
                 <DialogTrigger asChild>
                   <Button size="sm"><Plus className="w-4 h-4 mr-1" /> Ajouter un réseau</Button>
@@ -1585,11 +1616,70 @@ export default function AdminSettings() {
                       />
                       <label className="text-sm font-medium">Activé</label>
                     </div>
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium">Titre du bloc footer</label>
+                      <Input
+                        value={socialForm.footer_block_title}
+                        onChange={(e) => setSocialForm({ ...socialForm, footer_block_title: e.target.value })}
+                        placeholder="Showroom 1"
+                      />
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Switch
+                        checked={socialForm.show_in_header}
+                        onCheckedChange={(v) => setSocialForm({ ...socialForm, show_in_header: v })}
+                      />
+                      <label className="text-sm font-medium">Afficher dans la navbar</label>
+                    </div>
                     <Button onClick={handleSocialSave} className="w-full">Enregistrer</Button>
                   </div>
                 </DialogContent>
               </Dialog>
             </div>
+
+            {socials.filter((social) => social.is_active && social.show_in_header).length > 3 && (
+              <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Attention : {socials.filter((social) => social.is_active && social.show_in_header).length} réseaux sont activés pour la navbar.
+                Seuls les 3 premiers seront affichés dans le header ; le reste restera disponible dans le footer.
+              </div>
+            )}
+
+            {Array.from(new Set(socials.filter((social) => social.is_active).map((social) => social.footer_block_title?.trim() || "Réseaux sociaux"))).map((title) => (
+              <div
+                key={title}
+                className="mb-4 rounded-lg border border-border bg-muted/30 p-4 transition-colors"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  void handleSocialDrop(title);
+                }}
+              >
+                <h3 className="mb-3 text-sm font-bold">{title}</h3>
+                <div className="flex flex-wrap gap-2">
+                  {socials.filter((social) => social.is_active && (social.footer_block_title?.trim() || "Réseaux sociaux") === title).map((social) => (
+                    <div
+                      key={social.id}
+                      draggable
+                      onDragStart={(event) => {
+                        setDraggedSocialId(social.id);
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", social.id.toString());
+                      }}
+                      onDragEnd={() => setDraggedSocialId(null)}
+                      className={`flex cursor-grab items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 active:cursor-grabbing ${draggedSocialId === social.id ? "opacity-50" : ""}`}
+                    >
+                      <div style={{ color: social.icon.hex_color || "currentColor" }}>
+                        <LucideIcon name={social.icon.lucide_name} label={social.name} className="h-4 w-4" />
+                      </div>
+                      <span className="text-xs font-medium">{social.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
 
             <div className="bg-background border border-border rounded-lg overflow-hidden">
               <Table>
@@ -1598,6 +1688,8 @@ export default function AdminSettings() {
                     <TableHead>Plateforme</TableHead>
                     <TableHead>Icone</TableHead>
                     <TableHead>URL</TableHead>
+                    <TableHead>Bloc footer</TableHead>
+                    <TableHead>Navbar</TableHead>
                     <TableHead>Statut</TableHead>
                     <TableHead className="w-24">Actions</TableHead>
                   </TableRow>
@@ -1612,6 +1704,12 @@ export default function AdminSettings() {
                         </div>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground truncate max-w-[200px]">{s.url}</TableCell>
+                      <TableCell className="text-xs">{s.footer_block_title?.trim() || "Réseaux sociaux"}</TableCell>
+                      <TableCell>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-black uppercase ${s.show_in_header ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}`}>
+                          {s.show_in_header ? 'Oui' : 'Non'}
+                        </span>
+                      </TableCell>
                       <TableCell>
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-black uppercase ${s.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                           {s.is_active ? 'Actif' : 'Inactif'}
@@ -1621,7 +1719,14 @@ export default function AdminSettings() {
                         <div className="flex gap-1">
                           <Button variant="ghost" size="icon" onClick={() => {
                             setSocialEditing(s);
-                            setSocialForm({ name: s.name, url: s.url, icon_id: s.icon_id.toString(), is_active: !!s.is_active });
+                            setSocialForm({
+                              name: s.name,
+                              url: s.url,
+                              icon_id: s.icon_id.toString(),
+                              is_active: !!s.is_active,
+                              show_in_header: !!s.show_in_header,
+                              footer_block_title: s.footer_block_title || ""
+                            });
                             setSocialOpen(true);
                           }}><Pencil className="w-4 h-4" /></Button>
                           <Button variant="ghost" size="icon" onClick={() => handleSocialDelete(s.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
@@ -1629,7 +1734,7 @@ export default function AdminSettings() {
                       </TableCell>
                     </TableRow>
                   ))}
-                  {socials.length === 0 && <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">Aucun réseau social configuré</TableCell></TableRow>}
+                  {socials.length === 0 && <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Aucun réseau social configuré</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </div>

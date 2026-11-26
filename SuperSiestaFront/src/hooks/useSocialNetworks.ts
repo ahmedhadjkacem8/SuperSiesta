@@ -7,6 +7,8 @@ export interface SocialNetwork {
   url: string;
   icon_id: number;
   is_active: boolean;
+  show_in_header: boolean;
+  footer_block_title: string | null;
   icon: {
     id: number;
     name: string;

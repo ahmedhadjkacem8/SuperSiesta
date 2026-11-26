@@ -11,6 +11,18 @@ export default function Footer() {
   const { t } = useLanguage();
   const { settings } = useSettings();
   const { socials } = useSocialNetworks();
+  const socialGroups = socials
+    .filter(s => s.is_active)
+    .reduce<{ title: string; networks: typeof socials }[]>((groups, social) => {
+      const title = social.footer_block_title?.trim() || "Réseaux sociaux";
+      const group = groups.find(item => item.title === title);
+      if (group) {
+        group.networks.push(social);
+      } else {
+        groups.push({ title, networks: [social] });
+      }
+      return groups;
+    }, []);
 
   return (
     <footer className="bg-foreground text-background mt-20">
@@ -22,28 +34,35 @@ export default function Footer() {
           <p className="text-sm text-background/70 leading-relaxed">
             {settings.footer_description || `${t.footer.tagline} ${t.footer.taglineSub}`}
           </p>
-          <div className="flex gap-3 mt-4">
-            {socials.filter(s => s.is_active).map((s) => {
-              const isWhatsapp = s.name.toLowerCase().includes('whatsapp') || s.icon?.lucide_name?.toLowerCase().includes('message');
-              return (
-                <a 
-                  key={s.id} 
-                  href={s.url} 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  aria-label={`Suivre Super Siesta sur ${s.name} (s'ouvre dans un nouvel onglet)`}
-                  onClick={() => {
-                    if (isWhatsapp) {
-                      trackGAContactClick("whatsapp", s.name);
-                    }
-                  }}
-                  className="flex min-h-11 min-w-11 items-center justify-center p-2 bg-background/10 rounded-xl transition-all hover:scale-110"
-                  style={{ color: s.icon?.hex_color || 'currentColor' }}
-                >
-                  <LucideIcon name={s.icon?.lucide_name} className="w-4 h-4" aria-hidden="true" />
-                </a>
-              );
-            })}
+          <div className="mt-4 space-y-3">
+            {socialGroups.map((group) => (
+              <div key={group.title}>
+                <p className="mb-2 text-xs font-bold text-background/90">{group.title}</p>
+                <div className="flex flex-wrap gap-3">
+                  {group.networks.map((s) => {
+                    const isWhatsapp = s.name.toLowerCase().includes('whatsapp') || s.icon?.lucide_name?.toLowerCase().includes('message');
+                    return (
+                      <a
+                        key={s.id}
+                        href={s.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Suivre Super Siesta sur ${s.name} (s'ouvre dans un nouvel onglet)`}
+                        onClick={() => {
+                          if (isWhatsapp) {
+                            trackGAContactClick("whatsapp", s.name);
+                          }
+                        }}
+                        className="flex min-h-11 min-w-11 items-center justify-center p-2 bg-background/10 rounded-xl transition-all hover:scale-110"
+                        style={{ color: s.icon?.hex_color || 'currentColor' }}
+                      >
+                        <LucideIcon name={s.icon?.lucide_name} className="w-4 h-4" aria-hidden="true" />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 

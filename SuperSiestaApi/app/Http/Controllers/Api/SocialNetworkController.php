@@ -20,6 +20,8 @@ class SocialNetworkController extends BaseController
             'url' => 'required|string',
             'icon_id' => 'required|exists:icons,id',
             'is_active' => 'boolean',
+            'show_in_header' => 'boolean',
+            'footer_block_title' => 'nullable|string|max:255',
         ]);
 
         $social = SocialNetwork::create($validated);
@@ -34,6 +36,8 @@ class SocialNetworkController extends BaseController
             'url' => 'string',
             'icon_id' => 'exists:icons,id',
             'is_active' => 'boolean',
+            'show_in_header' => 'boolean',
+            'footer_block_title' => 'nullable|string|max:255',
         ]);
 
         $social->update($validated);
