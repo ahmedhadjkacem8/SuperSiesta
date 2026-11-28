@@ -399,6 +399,21 @@ function ProductCard({
     return dimension && normalizeNbPlacesValue(dimension.nb_places) !== null;
   });
 
+  // Pourcentage de réduction (affiché dans le badge promo)
+  const discount =
+    displaySize &&
+    displaySize.price > 0 &&
+    Number(displaySize.originalPrice) > displaySize.price
+      ? Math.round((1 - displaySize.price / Number(displaySize.originalPrice)) * 100)
+      : null;
+
+  // Badge de remise (affiché en bas, à droite, avec la fermeté)
+  const promoBadge = product.inPromo ? (
+    <span className="inline-flex items-center bg-secondary text-secondary-foreground text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full shadow-sm whitespace-nowrap">
+      {discount ? `-${discount}%` : "Promo"}
+    </span>
+  ) : null;
+
   const handleCartButtonClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     // Dimension déjà sélectionnée → ajout direct
@@ -432,10 +447,10 @@ function ProductCard({
   return (
     <>
       <motion.div
-        whileHover={{ y: -6 }}
-        whileTap={{ scale: 0.97 }}
-        transition={{ type: "spring", stiffness: 300, damping: 20 }}
-        className="group bg-card rounded-2xl sm:rounded-[2rem] overflow-hidden border border-border shadow-sm hover:shadow-2xl transition-all duration-500 cursor-pointer h-full flex flex-col relative"
+        whileHover={{ y: -4 }}
+        whileTap={{ scale: 0.98 }}
+        transition={{ type: "spring", stiffness: 300, damping: 22 }}
+        className="group bg-card rounded-2xl overflow-hidden border border-border/60 hover:border-primary/40 shadow-none hover:shadow-xl transition-all duration-300 cursor-pointer h-full flex flex-col relative"
         onClick={() => {
           let url = `/produit/${product.slug}`;
           if (selectedDimension && selectedDimension !== "Tous") {
@@ -444,99 +459,115 @@ function ProductCard({
           navigate(url);
         }}
       >
-        {/* Image */}
-        <div className="relative overflow-hidden aspect-square sm:aspect-[4/3] bg-muted">
-          <ResponsiveImage
-            imagePath={product.image}
-            width={768}
-            widths={[384, 768, 1200]}
-            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
-            alt=""
-            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-            loading="lazy"
-            decoding="async"
-            intrinsicWidth={1200}
-            intrinsicHeight={900}
-          />
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/10 to-transparent pointer-events-none sm:hidden" />
+        {/* Image carrée (mobile + PC) — les boutons chevauchent le bas de l'image */}
+        <div className="relative aspect-square">
+          <div className="absolute inset-0 overflow-hidden bg-muted">
+            <ResponsiveImage
+              imagePath={product.image}
+              width={768}
+              widths={[384, 768, 1200]}
+              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+              alt=""
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              loading="lazy"
+              decoding="async"
+              intrinsicWidth={1200}
+              intrinsicHeight={1200}
+            />
+          </div>
 
+          {/* Badge : moitié sur l'image, moitié sur le contenu (à gauche) */}
           {product.badge && (
-            <span className="absolute top-2 left-2 sm:top-3 sm:left-3 bg-primary text-primary-foreground text-[10px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md shadow-md">
+            <span className="absolute bottom-0 start-2 sm:start-4 z-10 translate-y-1/2 max-w-[55%] truncate bg-primary text-primary-foreground text-[9px] sm:text-[11px] font-bold leading-none px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-full ring-2 ring-card shadow-sm">
               {product.badge}
             </span>
           )}
-          {product.inPromo && (
-            <span className="absolute top-2 right-2 sm:top-3 sm:right-3 bg-secondary text-secondary-foreground text-[10px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md shadow-md">
-              Promo
-            </span>
-          )}
 
-          {/* Boutons flottants */}
+          {/* Boutons : moitié sur l'image, moitié sur le contenu (à droite) */}
           {displaySize && (
-            <div className="absolute bottom-2 right-2 flex gap-1.5 z-10">
+            <div className="absolute bottom-0 end-2 sm:end-4 z-10 flex translate-y-1/2 gap-1">
               <button
-                onClick={(e) => { e.stopPropagation(); navigate(`/produit/${product.slug}${selectedDimension && selectedDimension !== "Tous" ? `?dimension=${encodeURIComponent(selectedDimension)}` : ''}`); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(
+                    `/produit/${product.slug}${
+                      selectedDimension && selectedDimension !== "Tous"
+                        ? `?dimension=${encodeURIComponent(selectedDimension)}`
+                        : ""
+                    }`
+                  );
+                }}
                 aria-label={`Voir le détail de ${product.name}`}
-                className="flex min-h-11 min-w-11 items-center justify-center p-2 sm:p-2.5 bg-card/90 text-foreground rounded-full shadow-lg active:scale-90 hover:bg-card transition-colors border border-border"
                 title="Voir les détails"
+                className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-card text-foreground border border-border ring-2 ring-card shadow-sm hover:bg-muted active:scale-90 transition-all"
               >
-                <Search className="w-4 h-4" aria-hidden="true" />
+                <Search className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
               </button>
               <button
                 onClick={handleCartButtonClick}
                 aria-label={`Choisir une dimension pour ${product.name}`}
-                className="flex min-h-11 min-w-11 items-center justify-center p-2 sm:p-2.5 bg-primary text-primary-foreground rounded-full shadow-lg active:scale-90 hover:bg-primary/90 transition-colors"
                 title="Ajouter au panier"
+                className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-card shadow-sm hover:bg-primary/90 active:scale-90 transition-all"
               >
-                <ShoppingCart className="w-4 h-4" aria-hidden="true" />
+                <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
         </div>
 
-        {/* Contenu */}
-        <div className="p-3 sm:p-4 flex flex-col flex-1">
-          <p className="text-[10px] sm:text-xs text-muted-foreground mb-0.5 sm:mb-1 capitalize tracking-wide">
+        {/* Contenu (padding haut pour laisser la place à la moitié des boutons) */}
+        <div className="px-2 pb-2 pt-4 sm:px-4 sm:pb-4 sm:pt-6 flex flex-col flex-1">
+          <p className="text-[10px] sm:text-[11px] text-muted-foreground mb-0.5 sm:mb-1 uppercase tracking-[0.1em] font-medium">
             {product.categorie}
           </p>
-          <h3 className="font-bold text-sm sm:text-lg leading-snug mb-1 line-clamp-2">
+          <h3 className="font-semibold text-sm sm:text-base leading-snug mb-0.5 sm:mb-1 line-clamp-2">
             {product.name}
           </h3>
 
           {!selectedDimension || selectedDimension === "Tous" ? (
-            <div
-              className={`${
-                verticalPlaceButtons ? "flex flex-col gap-2" : "flex flex-wrap gap-1.5 mt-2"
-              }`}
-            >
-              {hasPlaceOptions ? [
-                { value: "1", label: t.home.onePlace, title: t.home.onePlace },
-                { value: "1.5", label: t.home.placeAndHalf, title: t.home.placeAndHalf },
-                { value: "2", label: t.home.twoPlaces, title: t.home.twoPlaces },
-              ].map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={(e) => handleSelectPlacesCategory(e, option.value)}
-                  className="w-full bg-primary text-primary-foreground font-bold text-xs py-2.5 rounded-xl hover:bg-primary/90 transition-colors hover-scale"
-                  title={option.title}
-                >
-                  {option.label}
-                </button>
-              )) : (
+            hasPlaceOptions ? (
+              <div
+                className={
+                  verticalPlaceButtons
+                    ? "flex flex-col gap-1.5 sm:gap-2 mt-1.5 sm:mt-2"
+                    : "mt-1.5 sm:mt-2 grid grid-cols-3 gap-1 sm:gap-1.5"
+                }
+              >
+                {[
+                  { value: "1", label: t.home.onePlace },
+                  { value: "1.5", label: t.home.placeAndHalf },
+                  { value: "2", label: t.home.twoPlaces },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={(e) => handleSelectPlacesCategory(e, option.value)}
+                    title={option.label}
+                    className={
+                      verticalPlaceButtons
+                        ? "w-full bg-primary text-primary-foreground font-bold text-xs py-2.5 rounded-xl hover:bg-primary/90 transition-colors"
+                        : "flex min-h-[2.25rem] sm:min-h-[2.5rem] items-center justify-center rounded-lg sm:rounded-xl bg-primary px-0.5 py-1 sm:px-1 sm:py-1.5 text-center text-[10px] sm:text-xs font-bold leading-tight text-primary-foreground hover:bg-primary/90 active:scale-95 transition-all"
+                    }
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-1.5 sm:mt-2">
                 <button
                   type="button"
                   onClick={handleBuyOnly}
-                  className="w-full bg-primary text-primary-foreground font-bold text-xs py-2.5 rounded-xl hover:bg-primary/90 transition-colors hover-scale"
+                  className="w-full bg-primary text-primary-foreground font-bold text-xs py-2.5 rounded-xl hover:bg-primary/90 transition-colors"
                   title={t.shop.buyOnly}
                 >
                   {t.shop.buyOnly}
                 </button>
-              )}
-            </div>
+              </div>
+            )
           ) : null}
 
-          <div className="mt-auto pt-3 flex items-center justify-between gap-2">
+          <div className="mt-auto pt-2 sm:pt-3 flex items-center justify-between gap-1.5 sm:gap-2">
             <div className="min-w-0">
               {displaySize ? (
                 <div className="flex flex-col">
@@ -581,7 +612,7 @@ function ProductCard({
                   const norm = normalizeDim(selectedDimension);
                   const matchedDim = dimensions.find((d) => normalizeDim(d.label) === norm);
                   const nbPlaces = matchedDim ? normalizeNbPlacesValue(matchedDim.nb_places) : null;
-                  
+
                   const getPlacesFallback = (label: string) => {
                     const n = normalizeDim(label);
                     if (["90×190", "100×190"].includes(n)) return "1";
@@ -602,39 +633,45 @@ function ProductCard({
             )}
           </div>
 
-          {/* Tags */}
+          {/* Tags + remise (à droite) */}
           {(selectedCategorie !== "Tous" && selectedCategorie) ||
           (selectedGamme !== "Tous" && selectedGamme) ||
           (selectedFermete !== "Tous" && selectedFermete) ? (
-            <div className="mt-2 sm:mt-3 pt-2 sm:pt-3 border-t border-border flex flex-wrap gap-1 sm:gap-1.5">
-              {selectedCategorie && selectedCategorie !== "Tous" && product.categorie && (
-                <span className="text-[9px] sm:text-[10px] bg-primary/10 text-primary border border-primary/20 font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md tracking-wider">
-                  {product.categorie}
-                </span>
-              )}
-              {selectedGamme && selectedGamme !== "Tous" && product.gamme && (
-                <span className="text-[9px] sm:text-[10px] bg-secondary text-secondary-foreground border border-secondary-foreground/10 font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md tracking-wider">
-                  {product.gamme}
-                </span>
-              )}
-              {selectedFermete && selectedFermete !== "Tous" && product.fermete && (
-                <span className="text-[9px] sm:text-[10px] bg-accent text-accent-foreground border border-accent-foreground/10 font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md tracking-wider">
-                  {product.fermete}
-                </span>
-              )}
+            <div className="mt-1.5 sm:mt-3 pt-1.5 sm:pt-3 border-t border-border flex items-center justify-between gap-1.5 sm:gap-2">
+              <div className="flex flex-wrap gap-1 sm:gap-1.5">
+                {selectedCategorie && selectedCategorie !== "Tous" && product.categorie && (
+                  <span className="text-[9px] sm:text-[10px] bg-primary/10 text-primary border border-primary/20 font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md tracking-wider">
+                    {product.categorie}
+                  </span>
+                )}
+                {selectedGamme && selectedGamme !== "Tous" && product.gamme && (
+                  <span className="text-[9px] sm:text-[10px] bg-secondary text-secondary-foreground border border-secondary-foreground/10 font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md tracking-wider">
+                    {product.gamme}
+                  </span>
+                )}
+                {selectedFermete && selectedFermete !== "Tous" && product.fermete && (
+                  <span className="text-[9px] sm:text-[10px] bg-accent text-accent-foreground border border-accent-foreground/10 font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md tracking-wider">
+                    {product.fermete}
+                  </span>
+                )}
+              </div>
+              {promoBadge && <div className="ms-auto flex-shrink-0">{promoBadge}</div>}
             </div>
           ) : (
-            <div className="mt-2 sm:mt-3 pt-2 sm:pt-3 border-t border-border flex flex-wrap gap-1 sm:gap-1.5">
-              {product.fermete && (
-                <span className="text-[9px] sm:text-[10px] bg-accent text-accent-foreground font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md uppercase tracking-wider">
-                  {product.fermete}
-                </span>
-              )}
-              {product.gamme && (
-                <span className="text-[9px] sm:text-[10px] bg-primary/90 text-secondary-foreground font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md uppercase tracking-wider">
-                  {product.gamme}
-                </span>
-              )}
+            <div className="mt-1.5 sm:mt-3 pt-1.5 sm:pt-3 border-t border-border flex items-center justify-between gap-1.5 sm:gap-2">
+              <div className="flex flex-wrap gap-1 sm:gap-1.5">
+                {product.fermete && (
+                  <span className="text-[9px] sm:text-[10px] bg-accent text-accent-foreground font-bold px-1 sm:px-2 py-0.5 sm:py-1 rounded-md uppercase tracking-wide sm:tracking-wider">
+                    {product.fermete}
+                  </span>
+                )}
+                {product.gamme && (
+                  <span className="text-[9px] sm:text-[10px] bg-primary/90 text-secondary-foreground font-bold px-1 sm:px-2 py-0.5 sm:py-1 rounded-md uppercase tracking-wide sm:tracking-wider">
+                    {product.gamme}
+                  </span>
+                )}
+              </div>
+              {promoBadge && <div className="ms-auto flex-shrink-0">{promoBadge}</div>}
             </div>
           )}
         </div>

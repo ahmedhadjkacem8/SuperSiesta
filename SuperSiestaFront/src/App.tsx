@@ -65,6 +65,17 @@ function PageViewTracker() {
   }, []);
 
   React.useEffect(() => {
+    const preventMediaContextMenu = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("img, video")) {
+        event.preventDefault();
+      }
+    };
+
+    document.addEventListener("contextmenu", preventMediaContextMenu, true);
+    return () => document.removeEventListener("contextmenu", preventMediaContextMenu, true);
+  }, []);
+
+  React.useEffect(() => {
     if (user) {
       const nameParts = (user.name || "").split(" ");
       initAdvancedMatching({

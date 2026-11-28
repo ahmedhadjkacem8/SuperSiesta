@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useDeferredValue, useMemo, useTransition } from "react";
+import { useState, useEffect, useRef, useDeferredValue, useTransition } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useOptimizedProducts } from "@/hooks/useOptimizedProducts";
 import { useGammes } from "@/hooks/useGammes";
@@ -132,15 +132,6 @@ export default function Boutique() {
   const { data: gammesData } = useGammes();
   const deferredProducts = useDeferredValue(products);
   const [, startTransition] = useTransition();
-  const sortedProducts = useMemo(() => {
-    const order = (gammesData || []).map((gamme) => gamme.name);
-    const indexFor = (name: string | undefined) => {
-      if (!name) return Number.MAX_SAFE_INTEGER;
-      const index = order.indexOf(name);
-      return index < 0 ? Number.MAX_SAFE_INTEGER : index;
-    };
-    return [...deferredProducts].sort((a, b) => indexFor(a.gamme) - indexFor(b.gamme));
-  }, [deferredProducts, gammesData]);
   const gammesList = ["Tous", ...(gammesData || []).map((g) => g.name)];
 
   const [dbCategories, setDbCategories] = useState<string[]>([]);
@@ -544,7 +535,7 @@ export default function Boutique() {
             </MobileSheet>
           </div>
 
-          {sortedProducts.length === 0 ? (
+          {deferredProducts.length === 0 ? (
             <div className="text-center py-16 sm:py-20 text-muted-foreground px-4">
               <p className="text-base sm:text-lg font-medium">{t.shop.noProducts}</p>
               <button onClick={() => { setCategories(["Tous"]); setFermetes(["Tous"]); setGammes(["Tous"]); setDimensions(["Tous"]); }} className="mt-4 text-primary hover:underline text-sm">{t.shop.resetFilters}</button>
@@ -552,7 +543,7 @@ export default function Boutique() {
           ) : (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-6">
-                {sortedProducts.map((p) => (
+                {deferredProducts.map((p) => (
                   <ProductCard
                   key={p.id}
                   product={p}

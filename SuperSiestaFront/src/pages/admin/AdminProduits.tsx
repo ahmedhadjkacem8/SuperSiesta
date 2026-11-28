@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { DragEvent } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import ImageUpload from "@/components/ImageUpload";
 import MultiImageUpload from "@/components/MultiImageUpload";
 import { api } from "@/lib/apiClient";
-import { Plus, Trash2, Pencil, X, DollarSign, Gift } from "lucide-react";
+import { Plus, Trash2, Pencil, X, DollarSign, Gift, ArrowUp, ArrowDown, GripVertical } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,7 @@ interface Product {
   in_promo: boolean;
   gamme: string | null;
   grammage: number | null;
+  sort_order: number;
   sizes?: ProductSize[];
   created_at: string;
 }
@@ -62,6 +64,11 @@ interface FormState {
 
 export default function AdminProduits() {
   const [products, setProducts] = useState<Product[]>([]);
+  const productsRef = useRef<Product[]>([]);
+  const draggedProductsRef = useRef<Product[] | null>(null);
+  const draggedProductIdRef = useRef<string | null>(null);
+  const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
+  const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [gammes, setGammes] = useState<any[]>([]);
   const [dimensions, setDimensions] = useState<{ id: string; label: string }[]>([]);
   const [categories, setCategories] = useState<{ id: string; label: string }[]>([]);
@@ -82,13 +89,14 @@ export default function AdminProduits() {
   const load = async () => {
     try {
       const [pData, gData, dData, catData, fermData] = await Promise.all([
-        api.get<Product[]>("/products"),
+        api.get<Product[]>("/products?per_page=10000"),
         api.get<any[]>(`/gammes?per_page=20&t=${Date.now()}`),
         api.get<any[]>(`/dimensions?t=${Date.now()}`),
         api.get<any[]>("/categories"),
         api.get<any[]>("/fermetes")
       ]);
-      setProducts(pData || []);
+      productsRef.current = pData || [];
+      setProducts(productsRef.current);
       setGammes(gData || []);
       setDimensions(dData || []);
       setCategories(catData || []);
@@ -188,6 +196,89 @@ export default function AdminProduits() {
     }
   };
 
+  const persistOrder = async (reordered: Product[], previous: Product[]) => {
+    productsRef.current = reordered;
+    setProducts(reordered);
+    setIsSavingOrder(true);
+
+    try {
+      await api.post("/products/reorder", { ids: reordered.map((product) => product.id) });
+      const savedOrder = reordered.map((product, index) => ({ ...product, sort_order: index }));
+      productsRef.current = savedOrder;
+      setProducts(savedOrder);
+      toast.success("Ordre mis à jour");
+    } catch (err) {
+      productsRef.current = previous;
+      setProducts(previous);
+      toast.error(err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'ordre");
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  const move = (id: string, direction: -1 | 1) => {
+    const previous = productsRef.current;
+    const index = previous.findIndex((product) => product.id === id);
+    const targetIndex = index + direction;
+    if (isSavingOrder || index < 0 || targetIndex < 0 || targetIndex >= previous.length) return;
+
+    const reordered = [...previous];
+    const [movedProduct] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, movedProduct);
+    void persistOrder(reordered, previous);
+  };
+
+  const onProductDragStart = (event: DragEvent<HTMLButtonElement>, productId: string) => {
+    if (isSavingOrder) {
+      event.preventDefault();
+      return;
+    }
+
+    draggedProductIdRef.current = productId;
+    draggedProductsRef.current = productsRef.current;
+    setDraggedProductId(productId);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", productId);
+  };
+
+  const onProductDragOver = (event: DragEvent<HTMLTableRowElement>) => {
+    if (!draggedProductIdRef.current) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+  };
+
+  const onProductDragEnter = (event: DragEvent<HTMLTableRowElement>, targetId: string) => {
+    event.preventDefault();
+    const draggedId = draggedProductIdRef.current;
+    if (!draggedId || draggedId === targetId) return;
+
+    const current = productsRef.current;
+    const fromIndex = current.findIndex((product) => product.id === draggedId);
+    const toIndex = current.findIndex((product) => product.id === targetId);
+    if (fromIndex < 0 || toIndex < 0) return;
+
+    const reordered = [...current];
+    const [draggedProduct] = reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, draggedProduct);
+    productsRef.current = reordered;
+    setProducts(reordered);
+  };
+
+  const onProductDrop = (event: DragEvent<HTMLTableRowElement>) => {
+    event.preventDefault();
+  };
+
+  const onProductDragEnd = () => {
+    const previous = draggedProductsRef.current;
+    const reordered = productsRef.current;
+    draggedProductsRef.current = null;
+    draggedProductIdRef.current = null;
+    setDraggedProductId(null);
+
+    if (!previous || previous.every((product, index) => product.id === reordered[index]?.id)) return;
+    void persistOrder(reordered, previous);
+  };
+
   const openEdit = async (p: Product) => {
     setEditing(p);
     setForm({
@@ -236,7 +327,10 @@ export default function AdminProduits() {
   return (
     <AdminLayout>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Produits (CMS)</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold">Produits (CMS)</h1>
+          {isSavingOrder && <span role="status" className="text-sm text-muted-foreground">Enregistrement de l'ordre…</span>}
+        </div>
         <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
             <Button size="sm"><Plus className="w-4 h-4 mr-1" /> Nouveau produit</Button>
@@ -343,6 +437,7 @@ export default function AdminProduits() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-10" aria-label="Déplacer" />
               <TableHead>Image</TableHead>
               <TableHead>Nom</TableHead>
               <TableHead>Catégorie</TableHead>
@@ -350,15 +445,36 @@ export default function AdminProduits() {
               <TableHead>Gamme</TableHead>
               <TableHead>Tailles</TableHead>
               <TableHead>Badge</TableHead>
+              <TableHead>Ordre</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {products.length === 0 && (
-              <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">Aucun produit</TableCell></TableRow>
+              <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground py-8">Aucun produit</TableCell></TableRow>
             )}
-            {products.map((p) => (
-              <TableRow key={p.id}>
+            {products.map((p, index) => (
+              <TableRow
+                key={p.id}
+                onDragOver={onProductDragOver}
+                onDragEnter={(event) => onProductDragEnter(event, p.id)}
+                onDrop={onProductDrop}
+                className={draggedProductId === p.id ? "opacity-50" : undefined}
+              >
+                <TableCell className="w-10">
+                  <button
+                    type="button"
+                    draggable={!isSavingOrder}
+                    disabled={isSavingOrder}
+                    onDragStart={(event) => onProductDragStart(event, p.id)}
+                    onDragEnd={onProductDragEnd}
+                    aria-label={`Glisser pour déplacer ${p.name}`}
+                    title="Glisser pour réordonner"
+                    className="inline-flex cursor-grab touch-none text-muted-foreground active:cursor-grabbing disabled:opacity-50"
+                  >
+                    <GripVertical className="w-4 h-4" />
+                  </button>
+                </TableCell>
                 <TableCell>
                   <img src={p.image} alt={p.name} className="w-12 h-12 object-cover rounded" />
                 </TableCell>
@@ -373,10 +489,13 @@ export default function AdminProduits() {
                   {p.badge && <Badge>{p.badge}</Badge>}
                   {p.in_promo && <Badge variant="destructive" className="ml-1">Promo</Badge>}
                 </TableCell>
+                <TableCell>{index + 1}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(p)}><Pencil className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleDelete(p.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => move(p.id, -1)} disabled={isSavingOrder || index === 0} aria-label={`Monter ${p.name}`}><ArrowUp className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => move(p.id, 1)} disabled={isSavingOrder || index === products.length - 1} aria-label={`Descendre ${p.name}`}><ArrowDown className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(p)} disabled={isSavingOrder}><Pencil className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleDelete(p.id)} disabled={isSavingOrder}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                   </div>
                 </TableCell>
               </TableRow>

@@ -169,6 +169,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Products - Admin only
+    Route::post('/products/reorder', [ProductController::class, 'reorder']);
     Route::post('/products', [ProductController::class, 'store']);
     Route::post('/products/{product}', [ProductController::class, 'update']); // POST pour multipart
     Route::put('/products/{product}', [ProductController::class, 'update']);

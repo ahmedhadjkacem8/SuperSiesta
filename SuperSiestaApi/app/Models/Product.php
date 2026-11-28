@@ -42,12 +42,14 @@ class Product extends Model
         'badge',
         'in_promo',
         'grammage',
+        'sort_order',
     ];
 
     protected $casts = [
         'images'   => 'array',
         'specs'    => 'array',
         'in_promo' => 'boolean',
+        'sort_order' => 'integer',
     ];
 
     protected static function booted(): void

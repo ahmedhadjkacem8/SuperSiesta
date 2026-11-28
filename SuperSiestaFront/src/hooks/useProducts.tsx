@@ -24,6 +24,7 @@ export interface Product {
   inPromo?: boolean
   gamme?: string
   grammage?: number
+  sort_order: number
   freeGifts?: Array<{
     id: string | number
     titre: string
@@ -62,6 +63,7 @@ interface ApiProduct {
   in_promo?: boolean
   gamme?: string
   grammage?: number | string
+  sort_order?: number | string
   free_gifts?: Array<{
     id: string | number
     titre: string
@@ -96,6 +98,7 @@ export const mapApiProductToProduct = (apiProduct: ApiProduct): Product => {
     inPromo: Boolean(apiProduct.in_promo),
     gamme: apiProduct.gamme || undefined,
     grammage: apiProduct.grammage ? Number(apiProduct.grammage) : undefined,
+    sort_order: Number(apiProduct.sort_order) || 0,
     freeGifts: Array.isArray(apiProduct.free_gifts)
       ? apiProduct.free_gifts.map((g) => ({
           id: g.id || '',
