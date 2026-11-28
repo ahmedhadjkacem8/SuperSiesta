@@ -1,7 +1,7 @@
 // SuperSiestaFront/src/hooks/useOptimizedProducts.ts
 import { useState, useCallback, useEffect } from 'react'
 import { api } from '@/lib/apiClient'
-import type { Product } from '@/hooks/useProducts'
+import { mapApiProductToProduct, type Product } from '@/hooks/useProducts'
 
 interface PaginationMeta {
   current_page: number
@@ -83,7 +83,9 @@ export const useOptimizedProducts = (initialFilters?: ProductFilters, options?: 
 
         // Handle paginated response
         const data = response?.data || response
-        const received = Array.isArray(data) ? data : []
+        const received = Array.isArray(data)
+          ? data.map(mapApiProductToProduct)
+          : []
         if (append) {
           setCachedProducts((prev) => [...prev, ...received])
           setProducts((prev) => [...prev, ...received])

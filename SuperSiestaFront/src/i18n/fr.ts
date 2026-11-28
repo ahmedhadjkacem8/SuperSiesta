@@ -71,7 +71,7 @@ export const fr = {
     exclusiveRanges: "Nos Gammes Exclusives",
     exclusiveRangesSub: "L'excellence du confort Super Siesta",
     onePlace: "1 place",
-    placeAndHalf: "1 place et demi",
+    placeAndHalf: "1.5 place",
     twoPlaces: "2 places",
     collections: "Collections",
     ourCollections: "Nos Collections",
