@@ -45,25 +45,6 @@ Route::middleware('api')->group(function () {
     Route::get('/csrf-token', [AuthController::class, 'getCsrfToken']);
     Route::get('/media/{path}', [OptimizedImageController::class, 'show'])->where('path', '.*');
 
-    // DEBUG - Vérifier l'état des notifications (à supprimer après test)
-    Route::get('/admin/notifications/debug/info', function () {
-        $all = \App\Models\Notification::count();
-        $admin = \App\Models\Notification::forAdmin()->count();
-        $withUserId = \App\Models\Notification::whereNotNull('user_id')->count();
-        return response()->json([
-            'total' => $all,
-            'admin' => $admin,
-            'with_user_id' => $withUserId,
-            'first_5' => \App\Models\Notification::limit(5)->get()->map(fn($n) => [
-                'id' => $n->id,
-                'type' => $n->type,
-                'user_id' => $n->user_id,
-                'status' => $n->status,
-                'color' => $n->color
-            ])->toArray()
-        ]);
-    });
-
     // Products
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{product}', [ProductController::class, 'show']);
@@ -140,10 +121,6 @@ Route::middleware('api')->group(function () {
         ->name('files.serve');
 
 
-    // Temporary Meta API Testing Endpoints
-    Route::get('/meta-test/config', [MetaTestController::class, 'getConfig']);
-    Route::post('/meta-test/send-capi', [MetaTestController::class, 'testCapi']);
-
     // Meta Conversions API relay: mirrors browser Pixel events server-side for deduplication
     Route::post('/meta/event', [\App\Http\Controllers\Api\MetaEventController::class, 'relay']);
 
@@ -154,6 +131,9 @@ Route::middleware('api')->group(function () {
 
 // Protected routes (authentication required)
 Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/meta-test/config', [MetaTestController::class, 'getConfig']);
+    Route::post('/meta-test/send-capi', [MetaTestController::class, 'testCapi']);
+
     // Authentication
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/user', [AuthController::class, 'getUser']);

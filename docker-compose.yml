@@ -61,7 +61,7 @@ services:
       # ✅ Même volume partagé que le container api → Nginx voit les mêmes fichiers uploadés
       - api_storage_public:/var/www/html/storage/app/public:ro
     ports:
-      - "${API_PORT:-8000}:80"
+      - "127.0.0.1:${API_PORT:-8000}:80"
     depends_on:
       - api
 
@@ -103,8 +103,8 @@ services:
     container_name: supersiesta_jenkins
     restart: unless-stopped
     ports:
-      - "${JENKINS_PORT:-8080}:8080"
-      - "50000:50000"
+      - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
+      - "127.0.0.1:50000:50000"
     volumes:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
@@ -121,7 +121,7 @@ services:
       MYSQL_USER: ${DB_USERNAME:-siesta_user}
       MYSQL_PASSWORD: ${DB_PASSWORD:-AzAwZZ12SaHz}
     ports:
-      - "${DB_EXPOSE_PORT:-3306}:3306"
+      - "127.0.0.1:${DB_EXPOSE_PORT:-3306}:3306"
     volumes:
       - db_data:/var/lib/mysql
       - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -137,7 +137,7 @@ services:
     container_name: supersiesta_phpmyadmin
     restart: unless-stopped
     ports:
-      - "${PHPMYADMIN_PORT:-8081}:80"
+      - "127.0.0.1:${PHPMYADMIN_PORT:-8081}:80"
     environment:
       PMA_HOST: db
       PMA_PORT: 3306

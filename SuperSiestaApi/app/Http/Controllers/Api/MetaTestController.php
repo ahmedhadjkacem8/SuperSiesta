@@ -11,8 +11,10 @@ class MetaTestController extends BaseController
     /**
      * Get Meta CAPI & Pixel configuration status (Masked for security)
      */
-    public function getConfig(): JsonResponse
+    public function getConfig(Request $request): JsonResponse
     {
+        abort_unless($request->user()?->isAdmin(), 403, 'Admin access required.');
+
         $pixelId = (string) config('services.meta.pixel_id', '1012351344935449');
         $accessToken = config('services.meta.access_token');
         $testEventCode = config('services.meta.test_event_code');
@@ -42,6 +44,8 @@ class MetaTestController extends BaseController
      */
     public function testCapi(Request $request, MetaConversionsApiService $service): JsonResponse
     {
+        abort_unless($request->user()?->isAdmin(), 403, 'Admin access required.');
+
         $request->validate([
             'event_name' => 'required|string',
             'user_data' => 'nullable|array',

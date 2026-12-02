@@ -35,13 +35,15 @@ RUN rm /etc/nginx/conf.d/default.conf
 
 # Copy custom Nginx config
 COPY docker/nginx/frontend.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx/security-headers.conf /etc/nginx/security-headers.conf
+COPY docker/nginx/seo-gone-slugs.conf /etc/nginx/seo-gone-slugs.conf
 
 # Copy built assets from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Health-check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO- http://localhost/health || exit 1
+    CMD wget -qO- http://127.0.0.1/health || exit 1
 
 EXPOSE 80
 

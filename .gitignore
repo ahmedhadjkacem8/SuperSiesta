@@ -5,7 +5,8 @@ documentation/
 .env
 .env.docker
 *firebase-adminsdk*.json
-
+*.bak
+*.bak2
 # OS files
 .DS_Store
 Thumbs.db
