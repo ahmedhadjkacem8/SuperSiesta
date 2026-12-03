@@ -2,9 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BlogPost;
 use App\Models\Categorie;
+use App\Models\Dimension;
+use App\Models\Gamme;
+use App\Models\HeroSlide;
 use App\Models\Product;
+use App\Models\Review;
 use App\Models\SeoMeta;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -99,6 +105,10 @@ class SeoRenderController extends Controller
         $frontUrl = rtrim(env('FRONTEND_URL', $request->getSchemeAndHttpHost()), '/');
         $url      = $frontUrl . $request->getPathInfo();
         $bodyContent = '';
+
+        if ($routeName === 'seo.home') {
+            $bodyContent = $this->buildHomeContent($frontUrl);
+        }
 
         if ($routeName === 'seo.boutique' && $request->query->has('categorie')) {
             $url = $category && $categorySlug
@@ -207,6 +217,346 @@ class SeoRenderController extends Controller
 HTML;
 
         return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    private function buildHomeContent(string $frontUrl): string
+    {
+        $apiProducts = Product::query()
+            ->with('sizes')
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->limit(15)
+            ->get(['id', 'name', 'slug', 'categorie', 'fermete', 'gamme', 'badge']);
+        $products = $apiProducts
+            ->filter(fn (Product $product): bool => $product->sizes->isNotEmpty())
+            ->values();
+        $heroSlide = HeroSlide::active()->orderBy('sort_order')->first();
+        $favoritePosts = BlogPost::published()
+            ->where('is_favorite', true)
+            ->orderBy('sort_order')
+            ->orderBy('published_at', 'desc')
+            ->limit(3)
+            ->get(['title', 'slug', 'category']);
+        $blogPosts = BlogPost::published()
+            ->orderBy('sort_order')
+            ->orderBy('published_at', 'desc')
+            ->limit(6)
+            ->get(['title', 'slug', 'excerpt', 'category']);
+        $categories = Categorie::query()->orderBy('sort_order', 'asc')->get(['label', 'description']);
+        $gammes = Gamme::query()->orderBy('sort_order')->limit(20)->get(['name']);
+        $dimensions = Dimension::query()
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('label', 'asc')
+            ->get(['label', 'is_standard']);
+        $settings = Setting::query()
+            ->whereIn('key', ['trust_badges', 'promo_cards'])
+            ->pluck('value', 'key');
+
+        $trustBadges = json_decode((string) ($settings['trust_badges'] ?? ''), true);
+        if (!is_array($trustBadges) || !array_is_list($trustBadges) || $trustBadges === []) {
+            $trustBadges = [
+                ['title' => 'Livraison gratuite', 'sub' => 'Partout en Tunisie'],
+                ['title' => 'Paiement à la livraison', 'sub' => 'Sans frais cachés'],
+                ['title' => 'Garantie 10 ans', 'sub' => 'Sur tous nos matelas'],
+                ['title' => 'Service client 24/7', 'sub' => '+216 71 000 000'],
+            ];
+        }
+        $trustBadges = array_values(array_filter($trustBadges, 'is_array'));
+
+        $promoCards = json_decode((string) ($settings['promo_cards'] ?? ''), true);
+        $promo = is_array($promoCards) && array_is_list($promoCards) && isset($promoCards[0]) && is_array($promoCards[0])
+            ? $promoCards[0]
+            : [
+                'badge' => 'OFFRE LIMITÉE',
+                'title' => "Jusqu'à -20% sur les top modèles",
+                'description' => 'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse pour des nuits inoubliables.',
+                'link_text' => "Profiter de l'offre",
+                'link_url' => '/boutique',
+            ];
+        $promoBadgeValue = is_scalar($promo['badge'] ?? null) ? (string) $promo['badge'] : 'OFFRE LIMITÉE';
+        if ($promoBadgeValue === '' || in_array($promoBadgeValue, ['OFFRE LIMITÉE', 'OFFRE'], true)) {
+            $promoBadgeValue = 'OFFRE LIMITÉE';
+        }
+        $promoBadge = $this->homeText($promoBadgeValue);
+        $promoTitle = $this->homeText($promo['title'] ?? '');
+        $promoDescriptionValue = is_scalar($promo['description'] ?? null) ? (string) $promo['description'] : '';
+        if (in_array($promoDescriptionValue, [
+            'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse pour des nuits inoubliables.',
+            'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse.',
+        ], true)) {
+            $promoDescriptionValue = 'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse.';
+        }
+        $promoDescription = $this->homeText($promoDescriptionValue);
+        $promoLinkTextValue = is_scalar($promo['link_text'] ?? null) ? (string) $promo['link_text'] : '';
+        if ($promoLinkTextValue === '') {
+            $promoLinkTextValue = "Profiter de l'offre";
+        }
+        $promoLinkText = $promoLinkTextValue;
+
+        $html = '<main><h1>Découvrez nos matelas, sommiers et accessoires de literie</h1>';
+        if ($heroSlide) {
+            $html .= '<section>';
+            if ($heroSlide->title) {
+                $html .= '<h2>' . $this->homeText($heroSlide->title) . '</h2>';
+            }
+            if ($heroSlide->subtitle) {
+                $html .= '<p>' . $this->homeText($heroSlide->subtitle) . '</p>';
+            }
+            if ($heroSlide->cta_text && $heroSlide->cta_link) {
+                $html .= '<p>' . $this->homeAnchor(
+                    $this->normalizeHomeHref($frontUrl, $heroSlide->cta_link),
+                    $heroSlide->cta_text
+                ) . '</p>';
+            }
+            $html .= '</section>';
+        }
+
+        if ($favoritePosts->isNotEmpty()) {
+            $html .= '<section><h2>Nos conseils</h2><ul>';
+            foreach ($favoritePosts as $post) {
+                $postHref = $post->slug ? $this->homeHref($frontUrl, '/blog/' . $post->slug) : null;
+                $html .= '<li><span>' . $this->homeText($post->category ?: 'Article') . '</span> '
+                    . $this->homeAnchor($postHref, $post->title) . '</li>';
+            }
+            $html .= '</ul><p>' . $this->homeAnchor(
+                $this->homeHref($frontUrl, '/blog'),
+                'Voir tous les articles →'
+            ) . '</p></section>';
+        }
+
+        $renderProducts = function ($items) use ($frontUrl): string {
+            $markup = '<ul>';
+            foreach ($items as $product) {
+                $productHref = $product->slug
+                    ? $this->homeHref($frontUrl, '/produit/' . $product->slug)
+                    : null;
+                $markup .= '<li><span>' . $this->homeText($product->categorie) . '</span> '
+                    . $this->homeAnchor($productHref, $product->name);
+                if ($product->badge) {
+                    $markup .= ' <span>' . $this->homeText($product->badge) . '</span>';
+                }
+                if ($product->fermete) {
+                    $markup .= ' <span>' . $this->homeText($product->fermete) . '</span>';
+                }
+                if ($product->gamme) {
+                    $markup .= ' <span>' . $this->homeText($product->gamme) . '</span>';
+                }
+                $markup .= '</li>';
+            }
+
+            return $markup . '</ul>';
+        };
+
+        $html .= '<section><span>Nos Gammes</span><h2>Choisissez votre matelas</h2>'
+            . '<p>Sélectionnez le format souhaité et commandez en quelques clics</p>'
+            . $renderProducts($products)
+            . '</section>';
+
+        if ($gammes->isNotEmpty()) {
+            $html .= '<section><ul>';
+            foreach ($gammes->take(5) as $gamme) {
+                $matchingProducts = $apiProducts->filter(
+                    fn (Product $product): bool => ($product->gamme ?: '') === $gamme->name
+                );
+                $matchedProduct = $matchingProducts->count() === 1 ? $matchingProducts->first() : null;
+                $gammeHref = $matchedProduct && $matchedProduct->slug
+                    ? $this->homeHref($frontUrl, '/produit/' . $matchedProduct->slug)
+                    : $this->homeHref($frontUrl, '/boutique', ['gamme' => $gamme->name]);
+                $html .= '<li>' . $this->homeAnchor($gammeHref, $gamme->name) . '</li>';
+            }
+            $html .= '</ul></section>';
+        }
+
+        $html .= '<section><ul>';
+        foreach ($trustBadges as $badge) {
+            $html .= '<li><strong>' . $this->homeText($badge['title'] ?? '') . '</strong>'
+                . '<p>' . $this->homeText($badge['sub'] ?? '') . '</p></li>';
+        }
+        $html .= '</ul></section>';
+
+        $standardDimensions = $dimensions->where('is_standard', true)->pluck('label')->all();
+        $allDimensionLabels = $dimensions->pluck('label')->all();
+        $visibleDimensions = $standardDimensions ?: array_slice($allDimensionLabels, 0, 3);
+        $availableDimensions = $apiProducts
+            ->flatMap(fn (Product $product) => $product->sizes->pluck('label'))
+            ->unique()
+            ->all();
+        $html .= '<section><span>Guide rapide</span><h2>Choisissez votre dimension</h2>'
+            . '<p>Sélectionnez la taille de votre matelas pour voir les modèles disponibles</p><ul>';
+        foreach ($visibleDimensions as $label) {
+            $isStandard = in_array($label, $standardDimensions, true);
+            $isAvailable = in_array($label, $availableDimensions, true);
+            $modelsCount = $isAvailable
+                ? $apiProducts->filter(fn (Product $product): bool => $product->sizes->contains('label', $label))->count()
+                : 0;
+            $html .= '<li>' . $this->homeText($label);
+            if ($isAvailable) {
+                $html .= ' <span>' . ($isStandard ? 'Standard' : 'Spéciale') . '</span>'
+                    . ' <span>' . $modelsCount . ' modèles</span>';
+            }
+            $html .= '</li>';
+        }
+        $html .= '</ul></section>';
+
+        $html .= '<section><h2>Expérience 3D Interactive</h2><ul>';
+        foreach ($trustBadges as $badge) {
+            $html .= '<li>' . $this->homeText($badge['title'] ?? '') . '</li>';
+        }
+        $html .= '</ul></section>';
+
+        $html .= '<section><span>Collections</span><h2>Nos Collections</h2>';
+        if ($categories->isNotEmpty()) {
+            $html .= '<ul>';
+            foreach ($categories as $category) {
+                $categoryHref = $this->homeHref($frontUrl, '/boutique', ['categorie' => $category->label]);
+                $html .= '<li><h3>' . $this->homeAnchor($categoryHref, $category->label) . '</h3>'
+                    . '<p>' . $this->homeText($category->description) . '</p></li>';
+            }
+            $html .= '</ul>';
+        } else {
+            $html .= '<p>Aucune collection disponible</p>';
+        }
+        $html .= '</section>';
+
+        $html .= '<section><span>Populaires</span><h2>Best Sellers</h2>'
+            . '<p>' . $this->homeAnchor($this->homeHref($frontUrl, '/boutique'), 'Voir tout') . '</p>'
+            . $renderProducts($products->take(6))
+            . '</section>';
+
+        $promoHref = $this->normalizeHomeHref($frontUrl, $promo['link_url'] ?? '/boutique');
+        $html .= '<section><span>' . $promoBadge . '</span><h2>' . $promoTitle . '</h2>'
+            . '<p>' . $promoDescription . '</p><p>' . $this->homeAnchor($promoHref, $promoLinkText) . '</p></section>';
+
+        $reviewAverage = Review::query()->where('is_published', true)->avg('rating');
+        $reviewAverage = $reviewAverage === null ? 5.0 : round((float) $reviewAverage, 1);
+        $reviewRatingText = rtrim(rtrim(number_format($reviewAverage, 1, '.', ''), '0'), '.');
+        $reviews = Review::query()
+            ->where('is_published', true)
+            ->latest()
+            ->take(10)
+            ->get(['name', 'city', 'message', 'rating'])
+            ->take(3);
+        $html .= '<section><span>Témoignages</span><h2>Ce que disent nos clients</h2>'
+            . '<p>' . $reviewRatingText . '/5</p>';
+        if ($reviews->isNotEmpty()) {
+            $html .= '<ul>';
+            foreach ($reviews as $review) {
+                $html .= '<li><p>"' . $this->homeText($review->message) . '"</p>'
+                    . '<p>' . $this->homeText($review->name ?: 'Utilisateur') . '</p>'
+                    . '<p>' . $this->homeText($review->city) . '</p></li>';
+            }
+            $html .= '</ul>';
+        } else {
+            $html .= '<p>Aucun article pour le moment.</p>';
+        }
+        $html .= '</section>';
+
+        if ($blogPosts->isNotEmpty()) {
+            $html .= '<section><span>Conseils &amp; Sommeil</span><h2>Derniers Conseils &amp; Actualités</h2>'
+                . '<p>' . $this->homeAnchor($this->homeHref($frontUrl, '/blog'), 'Tous les articles') . '</p><ul>';
+            foreach ($blogPosts as $post) {
+                $postHref = $post->slug ? $this->homeHref($frontUrl, '/blog/' . $post->slug) : null;
+                $html .= '<li><span>' . $this->homeText($post->category) . '</span><h3>'
+                    . $this->homeAnchor($postHref, $post->title) . '</h3>'
+                    . '<p>' . $this->homeText($post->excerpt) . '</p>'
+                    . '<p>' . $this->homeAnchor($postHref, "Lire l'article") . '</p></li>';
+            }
+            $html .= '</ul></section>';
+        }
+
+        $html .= '<section><h2>Restez informé de nos offres</h2>'
+            . '<p>Inscrivez-vous à notre newsletter et recevez nos meilleures promotions.</p>'
+            . '<input type="email" placeholder="Votre email..." />'
+            . "<button type=\"button\">S'inscrire</button></section>";
+
+        return $html . '</main>';
+    }
+
+    private function homeText(mixed $value): string
+    {
+        return is_scalar($value) ? e((string) $value) : '';
+    }
+
+    private function homeAnchor(?string $href, mixed $text): string
+    {
+        $escapedText = $this->homeText($text);
+        return $href === null
+            ? $escapedText
+            : '<a href="' . e($href) . '">' . $escapedText . '</a>';
+    }
+
+    private function homeHref(string $frontUrl, string $path, array $query = []): string
+    {
+        $segments = explode('/', trim($path, '/'));
+        $encodedSegments = array_map(
+            static fn (string $segment): string => rawurlencode(rawurldecode($segment)),
+            $segments
+        );
+        $href = rtrim($frontUrl, '/') . '/' . implode('/', $encodedSegments);
+        $queryString = http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+
+        return $queryString === '' ? $href : $href . '?' . $queryString;
+    }
+
+    private function normalizeHomeHref(string $frontUrl, mixed $target): ?string
+    {
+        if (!is_string($target) || trim($target) === '') {
+            return null;
+        }
+
+        $parts = parse_url(trim($target));
+        if ($parts === false) {
+            return null;
+        }
+
+        $hasAuthority = isset($parts['scheme']) || isset($parts['host']);
+        if ($hasAuthority) {
+            if (
+                !isset($parts['host'])
+                || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+                || isset($parts['user'])
+                || isset($parts['pass'])
+            ) {
+                return null;
+            }
+
+            $frontHost = parse_url($frontUrl, PHP_URL_HOST);
+            if (is_string($frontHost) && strtolower($frontHost) === strtolower($parts['host'])) {
+                $origin = rtrim($frontUrl, '/');
+            } else {
+                $origin = strtolower($parts['scheme']) . '://' . $parts['host'];
+                if (isset($parts['port'])) {
+                    $origin .= ':' . $parts['port'];
+                }
+            }
+        } else {
+            $origin = rtrim($frontUrl, '/');
+        }
+
+        $path = $parts['path'] ?? '/';
+        $segments = explode('/', trim($path, '/'));
+        if (in_array('.', $segments, true) || in_array('..', $segments, true)) {
+            return null;
+        }
+        $encodedSegments = array_map(
+            static fn (string $segment): string => rawurlencode(rawurldecode($segment)),
+            $segments
+        );
+        $href = $origin . '/' . implode('/', $encodedSegments);
+
+        $query = [];
+        if (isset($parts['query'])) {
+            parse_str($parts['query'], $query);
+        }
+        $queryString = http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        if ($queryString !== '') {
+            $href .= '?' . $queryString;
+        }
+        if (isset($parts['fragment'])) {
+            $href .= '#' . rawurlencode(rawurldecode($parts['fragment']));
+        }
+
+        return preg_match('/[^\x21-\x7E]/', $href) ? null : $href;
     }
 
     /**
