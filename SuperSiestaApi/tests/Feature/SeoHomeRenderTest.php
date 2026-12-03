@@ -178,6 +178,14 @@ class SeoHomeRenderTest extends TestCase
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringNotContainsString('<h2>Nos conseils</h2>', $html);
         $this->assertStringNotContainsString('<h2>Derniers Conseils', $html);
+        $this->assertDoesNotMatchRegularExpression('/<(p|span)\b[^>]*>\s*<\/\1>/i', $html);
+        $this->assertStringNotContainsString('<input', $html);
+        $this->assertStringNotContainsString('<button', $html);
+        $this->assertStringContainsString('<h2>Restez informé de nos offres</h2>', $html);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<span\b[^>]*>[^<]*Matelas &lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; confort[^<]*<\/span>/i',
+            $html
+        );
 
         preg_match_all('/\bhref="([^"]*)"/i', $html, $hrefMatches);
         $this->assertNotEmpty($hrefMatches[1]);
@@ -188,7 +196,8 @@ class SeoHomeRenderTest extends TestCase
             $this->assertIsArray($parts);
             $this->assertContains($parts['scheme'] ?? null, ['http', 'https']);
             $this->assertNotEmpty($parts['host'] ?? null);
-            $this->assertDoesNotMatchRegularExpression('/\s/', $href);
+            $this->assertDoesNotMatchRegularExpression('/[ \t]/', $href);
+            $this->assertDoesNotMatchRegularExpression('/[\r\n]/', $href);
             $this->assertDoesNotMatchRegularExpression('/[^\x21-\x7E]/', $href);
             $decodedHrefs[] = $href;
         }
@@ -205,5 +214,44 @@ class SeoHomeRenderTest extends TestCase
         }
         $this->assertNotNull($categoryHref);
         $this->assertStringContainsString('/produit/matelas-test', implode("\n", $decodedHrefs));
+    }
+
+    public function test_homepage_omits_empty_optional_text_elements(): void
+    {
+        DB::table('products')->update([
+            'categorie' => '',
+            'fermete' => null,
+            'gamme' => null,
+            'badge' => null,
+        ]);
+        DB::table('categories')->update([
+            'label' => ' ',
+            'description' => null,
+        ]);
+        DB::table('hero_slides')->update([
+            'title' => ' ',
+            'subtitle' => null,
+            'cta_text' => null,
+            'cta_link' => null,
+        ]);
+        DB::table('dimensions')->update(['label' => ' ']);
+        DB::table('settings')->insert([
+            ['key' => 'trust_badges', 'value' => json_encode([['title' => ' ', 'sub' => '']])],
+            ['key' => 'promo_cards', 'value' => json_encode([[
+                'badge' => ' ',
+                'title' => ' ',
+                'description' => '',
+                'link_text' => '',
+                'link_url' => '/boutique',
+            ]])],
+        ]);
+
+        $html = $this->get('/', ['User-Agent' => 'Mozilla/5.0'])
+            ->assertOk()
+            ->getContent();
+
+        $this->assertDoesNotMatchRegularExpression('/<(p|span)\b[^>]*>\s*<\/\1>/i', $html);
+        $this->assertStringNotContainsString('<input', $html);
+        $this->assertStringNotContainsString('<button', $html);
     }
 }
