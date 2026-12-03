@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Review;
 use App\Models\SeoMeta;
 use App\Models\Setting;
+use App\Services\ShowroomStructuredData;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -688,7 +689,7 @@ HTML;
     }
 
     /**
-     * Build a JSON-LD ItemList containing every showroom as a LocalBusiness.
+     * Build a JSON-LD ItemList containing every showroom as a FurnitureStore.
      * Cached for 10 minutes to avoid querying the showroom table on every bot hit.
      */
     protected function buildShowroomsJsonLd(string $frontUrl): string
@@ -709,56 +710,19 @@ HTML;
         foreach ($showrooms as $sr) {
             $position++;
 
-            $business = [
-                '@type'   => 'LocalBusiness',
-                'name'    => $sr->name ?? 'Super Siesta Showroom',
-                'url'     => "{$frontUrl}/showrooms",
-                'address' => [
-                    '@type'           => 'PostalAddress',
-                    'streetAddress'   => $sr->address ?? '',
-                    'addressLocality' => $sr->city ?? '',
-                    'addressCountry'  => 'TN',
-                ],
-            ];
-
-            if (!empty($sr->phone)) {
-                $business['telephone'] = $sr->phone;
-            }
-            if (!empty($sr->email)) {
-                $business['email'] = $sr->email;
-            }
-            if (!empty($sr->lat) && !empty($sr->lng)) {
-                $business['geo'] = [
-                    '@type'     => 'GeoCoordinates',
-                    'latitude'  => (float) $sr->lat,
-                    'longitude' => (float) $sr->lng,
-                ];
-            }
-            if (!empty($sr->google_maps_url)) {
-                $business['hasMap'] = $sr->google_maps_url;
-            }
-
-            // Opening hours
-            $days = is_array($sr->opening_days) ? $sr->opening_days : [];
-            if (!empty($days) && (!empty($sr->opening_hours_from) || !empty($sr->opening_hours_until))) {
-                $opens  = $sr->opening_hours_from  ?? '09:00';
-                $closes = $sr->opening_hours_until ?? '18:00';
-                $business['openingHoursSpecification'] = array_map(fn($day) => [
-                    '@type'     => 'OpeningHoursSpecification',
-                    'dayOfWeek' => "https://schema.org/{$day}",
-                    'opens'     => $opens,
-                    'closes'    => $closes,
-                ], $days);
-            }
-
-            // Image
+            $imageUrl = null;
             if (!empty($sr->image_url)) {
-                $img = $sr->image_url;
-                if (!str_starts_with($img, 'http')) {
-                    $img = $storageUrl . '/' . ltrim($img, '/');
+                $imageUrl = $sr->image_url;
+                if (!str_starts_with($imageUrl, 'http')) {
+                    $imageUrl = $storageUrl . '/' . ltrim($imageUrl, '/');
                 }
-                $business['image'] = $img;
             }
+
+            $business = ShowroomStructuredData::build(
+                $sr,
+                "{$frontUrl}/showrooms",
+                $imageUrl
+            );
 
             $items[] = [
                 '@type'    => 'ListItem',

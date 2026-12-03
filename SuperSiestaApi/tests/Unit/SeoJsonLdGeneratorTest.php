@@ -34,12 +34,51 @@ class SeoJsonLdGeneratorTest extends TestCase
             'name' => 'Showroom Tunis',
             'address' => 'Avenue Habib Bourguiba',
             'city' => 'Tunis',
-            'opening_days' => [],
+            'phone' => '+216 71 234 567',
+            'email' => 'contact@example.com',
+            'opening_days' => [
+                'mon' => true,
+                'tue' => true,
+                'wed' => false,
+                'sun' => true,
+            ],
+            'opening_hours_from' => '8:00',
+            'opening_hours_until' => '19:30',
         ];
 
         $jsonLd = (new SeoJsonLdGenerator())->generateJsonLd($showroom, 'LocalBusiness', 'showrooms');
 
         $this->assertSame('TN', $jsonLd['address']['addressCountry']);
+        $this->assertSame('FurnitureStore', $jsonLd['@type']);
+        $this->assertSame('+21671234567', $jsonLd['telephone']);
+        $this->assertSame('contact@example.com', $jsonLd['email']);
+        $this->assertSame([[
+            '@type' => 'OpeningHoursSpecification',
+            'dayOfWeek' => [
+                'https://schema.org/Monday',
+                'https://schema.org/Tuesday',
+                'https://schema.org/Sunday',
+            ],
+            'opens' => '08:00',
+            'closes' => '19:30',
+        ]], $jsonLd['openingHoursSpecification']);
+    }
+
+    public function test_showroom_schema_omits_invalid_email_and_incomplete_hours(): void
+    {
+        $showroom = (object) [
+            'name' => 'Showroom Sousse',
+            'phone' => '73 123 456',
+            'email' => 'not-an-email',
+            'opening_days' => ['sat' => true, 'sun' => false],
+            'opening_hours_from' => '09:00',
+        ];
+
+        $jsonLd = (new SeoJsonLdGenerator())->generateJsonLd($showroom, 'LocalBusiness', 'showrooms');
+
+        $this->assertSame('+21673123456', $jsonLd['telephone']);
+        $this->assertArrayNotHasKey('email', $jsonLd);
+        $this->assertArrayNotHasKey('openingHoursSpecification', $jsonLd);
     }
 
     public function test_faq_schema_is_not_generated_without_visible_faq_content(): void

@@ -277,54 +277,13 @@ class SeoJsonLdGenerator
 
     protected function buildLocalBusiness(object $sr, string $pageId): array
     {
-        $ld = [
-            '@context' => 'https://schema.org',
-            '@type'    => 'LocalBusiness',
-            'name'     => $sr->name ?? 'Super Siesta Showroom',
-            'url'      => "{$this->frontUrl}/showrooms",
-            'address'  => [
-                '@type'           => 'PostalAddress',
-                'streetAddress'   => $sr->address ?? '',
-                'addressLocality' => $sr->city ?? '',
-                'addressCountry'  => 'TN',
-            ],
-        ];
-
-        if (!empty($sr->phone)) {
-            $ld['telephone'] = $sr->phone;
-        }
-        if (!empty($sr->email)) {
-            $ld['email'] = $sr->email;
-        }
-        if (!empty($sr->lat) && !empty($sr->lng)) {
-            $ld['geo'] = [
-                '@type'     => 'GeoCoordinates',
-                'latitude'  => (float) $sr->lat,
-                'longitude' => (float) $sr->lng,
-            ];
-        }
-        if (!empty($sr->google_maps_url)) {
-            $ld['hasMap'] = $sr->google_maps_url;
-        }
-
-        $days = is_array($sr->opening_days) ? $sr->opening_days : [];
-        if (!empty($days) && (!empty($sr->opening_hours_from) || !empty($sr->opening_hours_until))) {
-            $opens  = $sr->opening_hours_from  ?? '09:00';
-            $closes = $sr->opening_hours_until ?? '18:00';
-            $ld['openingHoursSpecification'] = array_map(fn($day) => [
-                '@type'     => 'OpeningHoursSpecification',
-                'dayOfWeek' => "https://schema.org/{$day}",
-                'opens'     => $opens,
-                'closes'    => $closes,
-            ], $days);
-        }
-
         $imageUrl = $this->resolveImageUrl($sr->image_url ?? null);
-        if ($imageUrl) {
-            $ld['image'] = $imageUrl;
-        }
 
-        return $ld;
+        return ['@context' => 'https://schema.org'] + ShowroomStructuredData::build(
+            $sr,
+            "{$this->frontUrl}/showrooms",
+            $imageUrl
+        );
     }
 
     protected function metaLocalBusiness(object $sr): array

@@ -209,13 +209,29 @@ class SeoRenderControllerTest extends TestCase
             'name' => 'Showroom Tunis',
             'address' => 'Avenue Habib Bourguiba',
             'city' => 'Tunis',
-            'opening_days' => json_encode([]),
+            'phone' => '71 234 567',
+            'email' => 'not-an-email',
+            'opening_days' => json_encode([
+                'mon' => true,
+                'tue' => true,
+                'wed' => false,
+                'sun' => true,
+            ]),
+            'opening_hours_from' => '8:00',
+            'opening_hours_until' => '19:30',
             'sort_order' => 1,
         ]);
         Cache::forget('seo_render:showrooms_list');
 
         $response = $this->get('/showrooms', ['User-Agent' => 'Googlebot'])->assertOk();
 
-        $this->assertStringContainsString('"addressCountry":"TN"', $response->getContent());
+        $content = $response->getContent();
+        $this->assertStringContainsString('"addressCountry":"TN"', $content);
+        $this->assertStringContainsString('"@type":"FurnitureStore"', $content);
+        $this->assertStringContainsString('"telephone":"+21671234567"', $content);
+        $this->assertStringNotContainsString('"email":"not-an-email"', $content);
+        $this->assertStringContainsString('"dayOfWeek":["https://schema.org/Monday","https://schema.org/Tuesday","https://schema.org/Sunday"]', $content);
+        $this->assertStringContainsString('"opens":"08:00","closes":"19:30"', $content);
+        $this->assertStringNotContainsString('schema.org/1', $content);
     }
 }
