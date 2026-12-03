@@ -321,6 +321,9 @@ useEffect(() => {
 
   return (
     <main className="overflow-hidden">
+      <h1 className="sr-only">
+        Découvrez nos matelas, sommiers et accessoires de literie
+      </h1>
       <div className="relative">
         {/* HERO SLIDER FULL WIDTH */}
         <motion.section

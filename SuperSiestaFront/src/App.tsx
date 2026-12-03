@@ -55,6 +55,7 @@ import { usePageViewTracking } from "@/hooks/usePageViewTracking";
 import { initAdvancedMatching } from "@/services/metaPixel";
 import { initAdsAttribution } from "@/services/adsAttribution";
 import { useAuth } from "@/hooks/useAuthSecure";
+import { getRouteMetadata } from "@/lib/routeMetadata";
 
 function PageViewTracker() {
   usePageViewTracking();
@@ -115,6 +116,25 @@ function PublicLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
+function RouteMetadataUpdater() {
+  const { pathname, search } = useLocation();
+
+  React.useEffect(() => {
+    const metadata = getRouteMetadata(pathname, search);
+    document.title = metadata.title;
+
+    let description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (!description) {
+      description = document.createElement("meta");
+      description.name = "description";
+      document.head.appendChild(description);
+    }
+    description.content = metadata.description;
+  }, [pathname, search]);
+
+  return null;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -125,6 +145,7 @@ const App = () => (
             <Sonner />
             <BrowserRouter>
             <PageViewTracker />
+            <RouteMetadataUpdater />
             <Suspense fallback={<div className="min-h-screen" aria-busy="true" />}>
             <Routes>
               {/* Public routes */}

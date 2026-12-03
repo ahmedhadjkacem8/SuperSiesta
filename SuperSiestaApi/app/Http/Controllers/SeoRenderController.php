@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Categorie;
+use App\Models\Product;
 use App\Models\SeoMeta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class SeoRenderController extends Controller
 {
@@ -26,6 +29,27 @@ class SeoRenderController extends Controller
             'seo.boutique'   => 'boutique',
             default          => 'global',
         };
+
+        $category = null;
+        $categorySlug = null;
+
+        if ($routeName === 'seo.boutique') {
+            $requestedCategory = $request->query('categorie');
+
+            if (is_string($requestedCategory) && $requestedCategory !== '') {
+                $categories = Categorie::query()->get(['id', 'label', 'description']);
+                $category = $categories->first(fn (Categorie $candidate): bool =>
+                    Str::slug($candidate->label ?: (string) $candidate->id) === $requestedCategory
+                ) ?? $categories->first(fn (Categorie $candidate): bool =>
+                    $candidate->label === $requestedCategory
+                );
+
+                if ($category) {
+                    $categorySlug = Str::slug($category->label ?: (string) $category->id);
+                    $identifier = 'categorie_' . $categorySlug;
+                }
+            }
+        }
 
         // Support deep-linking for specific showrooms via query parameters (e.g. ?showroom=showroom_oran or ?id=uuid)
         // Enables social crawlers and SEO debug tools to test/preview individual showroom metadata.
@@ -62,8 +86,10 @@ class SeoRenderController extends Controller
         }
 
         // Fallback si aucune entrée trouvée (pages statiques sans entrée SEO configurée)
-        $title       = $seo?->og_title ?? 'Super Siesta';
-        $description = $seo?->og_description ?? 'Super Siesta matelas';
+        $title       = $seo?->meta_title ?: $seo?->og_title ?: $seo?->page_label ?: 'Super Siesta | Matelas et literie';
+        $description = $seo?->meta_description
+            ?: $seo?->og_description
+            ?: 'Découvrez notre sélection de matelas, sommiers et accessoires de literie pour un sommeil plus confortable.';
         $image       = $seo?->og_image ?? '/default-og-image.jpg';
         $ogType      = $seo?->og_type ?? $defaultOgType;
         $ogLocale    = $seo?->og_locale ?? 'fr_FR';
@@ -72,6 +98,49 @@ class SeoRenderController extends Controller
         // Build the public frontend URL using FRONTEND_URL from env, falling back to request host
         $frontUrl = rtrim(env('FRONTEND_URL', $request->getSchemeAndHttpHost()), '/');
         $url      = $frontUrl . $request->getPathInfo();
+        $bodyContent = '';
+
+        if ($routeName === 'seo.boutique' && $request->query->has('categorie')) {
+            $url = $category && $categorySlug
+                ? $frontUrl . '/boutique?categorie=' . rawurlencode($categorySlug)
+                : $frontUrl . '/boutique';
+        }
+
+        if ($category) {
+            $categoryText = html_entity_decode(
+                strip_tags((string) $category->description),
+                ENT_QUOTES | ENT_HTML5,
+                'UTF-8'
+            );
+            $categoryText = trim((string) preg_replace('/\s+/u', ' ', $categoryText));
+
+            if ($categoryText === '') {
+                $categoryText = "Découvrez notre sélection de {$category->label}.";
+            }
+
+            $categoryText = mb_substr($categoryText, 0, 300);
+            $title = $seo?->meta_title ?: $seo?->og_title ?: "{$category->label} | Super Siesta";
+            $description = $seo?->meta_description
+                ?: $seo?->og_description
+                ?: mb_substr($categoryText, 0, 160);
+
+            $products = Product::query()
+                ->where('categorie', $category->label)
+                ->whereNotNull('slug')
+                ->where('slug', '!=', '')
+                ->orderBy('sort_order')
+                ->orderBy('created_at')
+                ->get(['name', 'slug']);
+
+            $productLinks = '';
+            foreach ($products as $product) {
+                $productUrl = '/produit/' . rawurlencode($product->slug);
+                $productLinks .= '<li><a href="' . e($productUrl) . '">' . e($product->name) . '</a></li>';
+            }
+
+            $bodyContent = '<main><h1>' . e($category->label) . '</h1>'
+                . '<p>' . e($categoryText) . '</p><ul>' . $productLinks . '</ul></main>';
+        }
 
         // Bug fix : og_image / twitter_image stockés en base sont souvent des chemins
         // relatifs ("/storage/seo/xxx.jpg") — Facebook/Twitter exigent une URL absolue.
@@ -110,6 +179,7 @@ class SeoRenderController extends Controller
 <html lang="fr">
 <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="facebook-domain-verification" content="jfk6m2ea23p1idt9zny0pqmps6a5wg" />
     <title>{$title}</title>
     <meta name="description" content="{$description}" />
@@ -132,7 +202,7 @@ class SeoRenderController extends Controller
     <meta name="twitter:image" content="{$image}" />
     {$jsonLdScript}
 </head>
-<body></body>
+<body>{$bodyContent}</body>
 </html>
 HTML;
 

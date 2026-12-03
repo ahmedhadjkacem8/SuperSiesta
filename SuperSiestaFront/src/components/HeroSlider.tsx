@@ -216,7 +216,7 @@ return (
             <div className="max-w-xl md:max-w-3xl">
 
               {slide.title && (
-                <motion.h1
+                <motion.h2
                   custom={1}
                   variants={textVariants}
                   initial="hidden"
@@ -224,7 +224,7 @@ return (
                   className="text-2xl sm:text-4xl md:text-7xl font-black text-white leading-[1.15] sm:leading-[1.1] mb-3 sm:mb-6 drop-shadow-2xl"
                 >
                   {slide.title}
-                </motion.h1>
+                </motion.h2>
               )}
 
               {slide.subtitle && (

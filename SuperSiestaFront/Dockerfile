@@ -37,6 +37,7 @@ RUN rm /etc/nginx/conf.d/default.conf
 COPY docker/nginx/frontend.conf /etc/nginx/conf.d/default.conf
 COPY docker/nginx/security-headers.conf /etc/nginx/security-headers.conf
 COPY docker/nginx/seo-gone-slugs.conf /etc/nginx/seo-gone-slugs.conf
+COPY docker/nginx/seo-gsc-spam.conf /etc/nginx/seo-gsc-spam.conf
 
 # Copy built assets from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html

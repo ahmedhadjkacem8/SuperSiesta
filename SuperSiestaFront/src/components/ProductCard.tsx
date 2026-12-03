@@ -467,7 +467,7 @@ function ProductCard({
               width={768}
               widths={[384, 768, 1200]}
               sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
-              alt=""
+              alt={product.name}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               loading="lazy"
               decoding="async"
