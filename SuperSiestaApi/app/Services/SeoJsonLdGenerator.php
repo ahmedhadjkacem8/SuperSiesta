@@ -163,7 +163,7 @@ class SeoJsonLdGenerator
             $offer = [
                 '@type'         => 'Offer',
                 'url'           => $url,
-                'priceCurrency' => 'DZD',
+                'priceCurrency' => 'TND',
                 'price'         => (string) ($size->price ?? '0'),
                 'availability'  => 'https://schema.org/InStock',
                 'name'          => $size->label ?? null,
@@ -216,10 +216,10 @@ class SeoJsonLdGenerator
     {
         $sizes       = $p->relationLoaded('sizes') ? $p->sizes : (method_exists($p, 'sizes') ? $p->sizes()->get() : collect());
         $lowestPrice = $sizes->min('price');
-        $priceHint   = $lowestPrice ? " - À partir de " . number_format($lowestPrice, 0, ',', ' ') . " DA" : '';
+        $priceHint   = $lowestPrice ? " - À partir de " . number_format($lowestPrice, 0, ',', ' ') . " TND" : '';
 
         $title       = mb_substr(($p->name ?? '') . $priceHint . ' | Super Siesta', 0, 65);
-        $description = mb_substr(($p->description ?? "Découvrez {$p->name} chez Super Siesta. Qualité premium, livraison rapide en Algérie."), 0, 155);
+        $description = mb_substr(($p->description ?? "Découvrez {$p->name} chez Super Siesta. Qualité premium, livraison rapide en Tunisie."), 0, 155);
         $keywords    = implode(', ', array_filter([
             $p->name ?? '',
             $p->categorie ?? '',
@@ -227,7 +227,7 @@ class SeoJsonLdGenerator
             $p->fermete ?? '',
             'matelas',
             'Super Siesta',
-            'Algérie',
+            'Tunisie',
         ]));
         $image = $this->resolveImageUrl($p->image ?? null);
 
@@ -260,7 +260,7 @@ class SeoJsonLdGenerator
     {
         $title       = mb_substr(($cat->label ?? '') . ' — Collection Super Siesta', 0, 65);
         $description = mb_substr($cat->description ?? "Parcourez notre sélection de produits dans la catégorie {$cat->label}. Qualité et confort garantis.", 0, 155);
-        $keywords    = implode(', ', array_filter([$cat->label ?? '', 'matelas', 'literie', 'Super Siesta', 'Algérie']));
+        $keywords    = implode(', ', array_filter([$cat->label ?? '', 'matelas', 'literie', 'Super Siesta', 'Tunisie']));
         $image       = $this->resolveImageUrl($cat->image ?? null);
 
         return [
@@ -286,7 +286,7 @@ class SeoJsonLdGenerator
                 '@type'           => 'PostalAddress',
                 'streetAddress'   => $sr->address ?? '',
                 'addressLocality' => $sr->city ?? '',
-                'addressCountry'  => 'DZ',
+                'addressCountry'  => 'TN',
             ],
         ];
 
@@ -429,9 +429,9 @@ class SeoJsonLdGenerator
     protected function metaOrganization(object $entity): array
     {
         return [
-            'meta_title'       => 'Super Siesta — Literie & Matelas Premium en Algérie',
-            'meta_description' => 'Super Siesta, spécialiste de la literie haut de gamme en Algérie. Matelas, sommiers et accessoires de sommeil livrés partout en Algérie.',
-            'meta_keywords'    => 'Super Siesta, matelas Algérie, literie, sommier, matelas orthopédique, confort de sommeil',
+            'meta_title'       => 'Super Siesta — Literie & Matelas Premium en Tunisie',
+            'meta_description' => 'Super Siesta, spécialiste de la literie haut de gamme en Tunisie. Matelas, sommiers et accessoires de sommeil livrés partout en Tunisie.',
+            'meta_keywords'    => 'Super Siesta, matelas Tunisie, literie, sommier, matelas orthopédique, confort de sommeil',
             'og_image'         => null,
         ];
     }
@@ -459,25 +459,20 @@ class SeoJsonLdGenerator
               : (property_exists($entity, 'title') ? $entity->title : 'Super Siesta');
         return [
             'meta_title'       => mb_substr("{$name} | Super Siesta", 0, 65),
-            'meta_description' => "Découvrez {$name} sur Super Siesta, votre spécialiste de la literie en Algérie.",
-            'meta_keywords'    => implode(', ', array_filter([$name, 'Super Siesta', 'Algérie'])),
+            'meta_description' => "Découvrez {$name} sur Super Siesta, votre spécialiste de la literie en Tunisie.",
+            'meta_keywords'    => implode(', ', array_filter([$name, 'Super Siesta', 'Tunisie'])),
             'og_image'         => null,
         ];
     }
 
     // ──────────────────────────────────────────────────────────────────────
-    // FAQPage / ContactPage (minimal, no entity-specific data)
+    // FAQPage is suppressed until visible Q&A content is available; ContactPage remains generic.
     // ──────────────────────────────────────────────────────────────────────
 
     protected function buildFaqPage(object $entity, string $pageId): array
     {
-        return [
-            '@context' => 'https://schema.org',
-            '@type'    => 'FAQPage',
-            'name'     => 'Questions Fréquentes | Super Siesta',
-            'url'      => "{$this->frontUrl}/faq",
-            'mainEntity' => [],
-        ];
+        // No visible FAQ content source exists, so an empty FAQPage would be misleading.
+        return [];
     }
 
     protected function buildContactPage(object $entity, string $pageId): array

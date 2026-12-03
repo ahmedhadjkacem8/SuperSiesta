@@ -148,7 +148,7 @@ const ROBOTS_OPTIONS = ["index,follow", "index,nofollow", "noindex,follow", "noi
 const CHANGEFREQ_OPTIONS = ["always", "hourly", "daily", "weekly", "monthly", "yearly", "never"];
 const OG_TYPES = ["website", "product", "article", "profile"];
 const TWITTER_CARDS = ["summary", "summary_large_image"];
-const JSON_LD_TYPES = ["WebPage", "Product", "Organization", "LocalBusiness", "CollectionPage", "ContactPage", "FAQPage"];
+const JSON_LD_TYPES = ["WebPage", "Product", "Organization", "LocalBusiness", "CollectionPage", "ContactPage"];
 
 const PAGE_TEMPLATES = [
   { value: "home", label: "Page d'Accueil (/)" },
@@ -157,7 +157,6 @@ const PAGE_TEMPLATES = [
   { value: "blog", label: "Blog (/blog)" },
   { value: "a-propos", label: "À Propos (/a-propos)" },
   { value: "contact", label: "Contact (/contact)" },
-  { value: "faq", label: "FAQ (/faq)" },
   { value: "global", label: "Paramètres Globaux (Fallback)" },
 ];
 

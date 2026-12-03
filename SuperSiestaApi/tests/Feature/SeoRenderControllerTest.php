@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\SeoMeta;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -47,6 +48,7 @@ class SeoRenderControllerTest extends TestCase
             $table->text('og_image')->nullable();
             $table->string('og_type')->nullable();
             $table->string('og_locale')->nullable();
+            $table->string('json_ld_type')->nullable();
             $table->json('json_ld_data')->nullable();
             $table->boolean('is_active')->default(true);
             $table->decimal('priority', 2, 1)->nullable();
@@ -131,5 +133,89 @@ class SeoRenderControllerTest extends TestCase
             ->assertSee('<body></body>', false)
             ->assertDontSee('<h1>', false)
             ->assertDontSee('<ul>', false);
+    }
+
+    public function test_faqpage_schema_is_not_rendered_without_visible_faq_content(): void
+    {
+        $categoryLabel = 'FAQ Test Category';
+        $categorySlug = Str::slug($categoryLabel);
+        DB::table('categories')->insert([
+            'id' => (string) Str::uuid(),
+            'label' => $categoryLabel,
+            'description' => 'A category without FAQ content.',
+        ]);
+        SeoMeta::create([
+            'page_identifier' => 'categorie_' . $categorySlug,
+            'page_label' => $categoryLabel,
+            'meta_title' => 'Test Category',
+            'meta_description' => 'Category metadata.',
+            'json_ld_type' => 'FAQPage',
+            'json_ld_data' => [
+                '@context' => 'https://schema.org',
+                '@type' => 'FAQPage',
+                'mainEntity' => [[
+                    '@type' => 'Question',
+                    'name' => 'Question non visible',
+                    'acceptedAnswer' => [
+                        '@type' => 'Answer',
+                        'text' => 'Réponse non visible',
+                    ],
+                ]],
+            ],
+            'is_active' => true,
+        ]);
+
+        $path = '/boutique?categorie=' . $categorySlug;
+        $googlebotResponse = $this->get($path, ['User-Agent' => 'Googlebot'])->assertOk();
+        $browserResponse = $this->get($path, ['User-Agent' => 'Mozilla/5.0'])->assertOk();
+        $html = $googlebotResponse->getContent();
+
+        $this->assertSame($html, $browserResponse->getContent());
+        $this->assertSame(
+            $googlebotResponse->headers->get('Content-Type'),
+            $browserResponse->headers->get('Content-Type')
+        );
+        $this->assertSame(
+            $googlebotResponse->headers->get('X-Robots-Tag'),
+            $browserResponse->headers->get('X-Robots-Tag')
+        );
+        preg_match('/<link rel="canonical" href="([^"]+)" \/>/', $html, $canonicalMatch);
+        $this->assertNotEmpty($canonicalMatch[1] ?? null);
+        $this->assertStringNotContainsString('FAQPage', $html);
+        $this->assertStringNotContainsString('Question non visible', $html);
+        $this->assertStringNotContainsString('Réponse non visible', $html);
+    }
+
+    public function test_showroom_list_schema_uses_tunisia_country_code(): void
+    {
+        Schema::create('showrooms', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->string('name');
+            $table->text('address')->nullable();
+            $table->string('city')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('email')->nullable();
+            $table->decimal('lat', 10, 8)->nullable();
+            $table->decimal('lng', 11, 8)->nullable();
+            $table->text('google_maps_url')->nullable();
+            $table->json('opening_days')->nullable();
+            $table->string('opening_hours_from')->nullable();
+            $table->string('opening_hours_until')->nullable();
+            $table->text('image_url')->nullable();
+            $table->integer('sort_order')->default(0);
+        });
+        DB::table('showrooms')->insert([
+            'id' => (string) Str::uuid(),
+            'name' => 'Showroom Tunis',
+            'address' => 'Avenue Habib Bourguiba',
+            'city' => 'Tunis',
+            'opening_days' => json_encode([]),
+            'sort_order' => 1,
+        ]);
+        Cache::forget('seo_render:showrooms_list');
+
+        $response = $this->get('/showrooms', ['User-Agent' => 'Googlebot'])->assertOk();
+
+        $this->assertStringContainsString('"addressCountry":"TN"', $response->getContent());
     }
 }

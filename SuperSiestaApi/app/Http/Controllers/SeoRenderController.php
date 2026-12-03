@@ -176,7 +176,7 @@ class SeoRenderController extends Controller
 
         if ($routeName === 'seo.showrooms') {
             $jsonLdScript = $this->buildShowroomsJsonLd($frontUrl);
-        } elseif ($seo && $seo->json_ld_data) {
+        } elseif ($seo && $seo->json_ld_data && !$this->containsFaqPageSchema($seo->json_ld_data)) {
             $jsonLd = json_encode(
                 $seo->json_ld_data,
                 JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
@@ -217,6 +217,26 @@ class SeoRenderController extends Controller
 HTML;
 
         return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    private function containsFaqPageSchema(mixed $data): bool
+    {
+        if (!is_array($data)) {
+            return false;
+        }
+
+        $type = $data['@type'] ?? null;
+        if ($type === 'FAQPage' || (is_array($type) && in_array('FAQPage', $type, true))) {
+            return true;
+        }
+
+        foreach ($data as $value) {
+            if ($this->containsFaqPageSchema($value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function buildHomeContent(string $frontUrl): string
@@ -697,7 +717,7 @@ HTML;
                     '@type'           => 'PostalAddress',
                     'streetAddress'   => $sr->address ?? '',
                     'addressLocality' => $sr->city ?? '',
-                    'addressCountry'  => 'DZ',
+                    'addressCountry'  => 'TN',
                 ],
             ];
 
