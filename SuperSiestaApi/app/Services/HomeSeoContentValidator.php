@@ -16,6 +16,8 @@ class HomeSeoContentValidator
         ':delivery_presentation',
         ':featured_range_sentence',
         ':delivery_prices',
+        ':produit_name',
+        ':produit_warranty_sentence',
         ':medico_name',
         ':medico_warranty_sentence',
         ':product_url',

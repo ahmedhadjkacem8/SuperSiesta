@@ -46,6 +46,7 @@ class SitemapTest extends TestCase
 
         Schema::create('products', function (Blueprint $table): void {
             $table->uuid('id')->primary();
+            $table->string('name')->nullable();
             $table->string('slug')->unique();
             $table->timestamps();
         });
@@ -186,6 +187,22 @@ class SitemapTest extends TestCase
             ->assertOk()
             ->assertSee('/produit/matelas-tendresse-plus', false)
             ->assertDontSee('/produit/Matelas-Tendresse+', false);
+    }
+
+    public function test_sitemap_restores_plus_from_product_name_for_legacy_slug(): void
+    {
+        DB::table('products')->insert([
+            'id' => 'd7157076-090f-42f5-a678-558c32035102',
+            'name' => 'Venise+ Gold',
+            'slug' => 'venise-gold',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->get('/sitemap.xml')
+            ->assertOk()
+            ->assertSee('/produit/venise-plus-gold', false)
+            ->assertDontSee('/produit/venise-gold', false);
     }
 
     public function test_existing_disabled_or_noindex_static_and_gamme_entries_are_not_defaulted(): void

@@ -268,6 +268,21 @@ class HomeSeoContentTest extends TestCase
         $this->assertStringNotContainsString('faces été et hiver', $body);
     }
 
+    public function test_selected_product_tokens_resolve_name_and_warranty_from_selected_product(): void
+    {
+        $this->seedMattressData();
+        config([
+            'home_seo.medico_product_slug' => 'soft-mattress',
+            'home_seo.blocks.medico.body' => 'Produit :produit_name. :produit_warranty_sentence',
+        ]);
+        HomeSeoContent::invalidateCache();
+
+        $body = app(HomeSeoContent::class)->resolve()['blocks']['medico']['body'];
+
+        $this->assertSame('Produit Soft+. Sa garantie est de 3 ans.', $body);
+        $this->assertStringNotContainsString(':produit_', $body);
+    }
+
     public function test_pillow_mentioning_mattress_in_description_is_excluded_from_warranty_range(): void
     {
         $this->seedMattressData();

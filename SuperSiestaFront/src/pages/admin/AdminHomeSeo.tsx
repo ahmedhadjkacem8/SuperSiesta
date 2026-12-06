@@ -434,6 +434,11 @@ export default function AdminHomeSeo({ embedded = false }: { embedded?: boolean 
                 </label>
               )}
               <Field label="Texte — maximum 3 000 caractères; HTML limité aux balises autorisées" value={block.body} maxLength={3000} multiline onChange={(value) => updateBlock(index, "body", value)} />
+              {block.block_key === "medico" && (
+                <p className="text-xs text-muted-foreground">
+                  Variables du produit sélectionné : <code>:produit_name</code> et <code>:produit_warranty_sentence</code>.
+                </p>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 {block.block_key === "medico" ? (
                   <div className="space-y-1">

@@ -219,6 +219,10 @@ class HomeSeoContent
             ->sort()
             ->values();
         $tokens = [
+            ':produit_name' => $medico['name'] ?? '',
+            ':produit_warranty_sentence' => isset($medico['warranty_years'])
+                ? 'Sa garantie est de ' . $medico['warranty_years'] . ' ans.'
+                : '',
             ':medico_name' => $medico['name'] ?? '',
             ':medico_details' => $medico['details'] ?? '',
             ':medico_warranty_sentence' => isset($medico['warranty_years'])

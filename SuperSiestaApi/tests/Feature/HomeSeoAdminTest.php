@@ -237,6 +237,12 @@ class HomeSeoAdminTest extends TestCase
     {
         $this->actingAs($this->createUserWithRole('admin'), 'sanctum');
         app(HomeSeoContentSeeder::class)->run();
+        DB::table('seo_blocks')
+            ->where('page_key', 'home')
+            ->where('block_key', 'medico')
+            ->update([
+                'body' => 'Produit :medico_name. :medico_warranty_sentence',
+            ]);
         DB::table('products')->insert([
             'id' => (string) \Illuminate\Support\Str::uuid(),
             'name' => 'Matelas Soft',
@@ -248,6 +254,10 @@ class HomeSeoAdminTest extends TestCase
 
         $adminResponse = $this->getJson('/api/admin/seo/home-content')->assertOk();
         $editor = $adminResponse->json('editor');
+        $this->assertSame(
+            'Produit :produit_name. :produit_warranty_sentence',
+            collect($editor['blocks'])->firstWhere('block_key', 'medico')['body']
+        );
         $this->assertContains(
             'soft-mattress',
             array_column($adminResponse->json('products'), 'slug')

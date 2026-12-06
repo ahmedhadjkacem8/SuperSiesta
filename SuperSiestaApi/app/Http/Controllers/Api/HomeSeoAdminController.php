@@ -420,6 +420,11 @@ class HomeSeoAdminController extends Controller
                 $value['block_key'] = $block->block_key;
                 if ($block->block_key === 'medico') {
                     $value['cta_url'] = ':product_url';
+                    $value['body'] = str_replace(
+                        [':medico_name', ':medico_warranty_sentence'],
+                        [':produit_name', ':produit_warranty_sentence'],
+                        (string) $value['body']
+                    );
                 }
                 return $value;
             })->values()->all(),

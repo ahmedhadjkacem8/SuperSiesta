@@ -175,8 +175,8 @@ Route::get('/sitemap.xml', function (Request $request) {
         $xml .= "  </url>\n";
     }
 
-    foreach (Product::query()->get(['slug', 'updated_at']) as $product) {
-        $productSlug = Slug::normalizeExisting((string) $product->slug);
+    foreach (Product::query()->get(['slug', 'name', 'updated_at']) as $product) {
+        $productSlug = Slug::normalizeExisting((string) $product->slug, (string) $product->name);
         if (!$isRouteSlug($productSlug)) {
             continue;
         }

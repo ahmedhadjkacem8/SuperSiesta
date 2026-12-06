@@ -33,6 +33,22 @@ class Slug
             return self::KNOWN_BROKEN_SLUGS[$slug];
         }
 
+        if ($name !== null && str_contains($name, '+')) {
+            $normalizedSlug = self::make($slug);
+            $nameSlug = self::make($name);
+            $nameWithoutPlusSlug = self::make(str_replace('+', ' ', $name));
+
+            if (
+                $nameSlug !== $nameWithoutPlusSlug
+                && $nameWithoutPlusSlug !== ''
+                && str_ends_with($normalizedSlug, $nameWithoutPlusSlug)
+            ) {
+                $prefix = substr($normalizedSlug, 0, -strlen($nameWithoutPlusSlug));
+
+                return self::limit($prefix . $nameSlug);
+            }
+        }
+
         if (self::isValid($slug)) {
             return $slug;
         }

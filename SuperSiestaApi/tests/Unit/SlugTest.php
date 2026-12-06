@@ -16,15 +16,19 @@ class SlugTest extends TestCase
             'oreiller-orthopedique-relax-pillow',
             Slug::make('Oreiller Orthopédique Relax Pillow')
         );
+        $this->assertSame('relax-plus', Slug::make('Relax+'));
+        $this->assertSame('venise-plus-gold', Slug::make('Venise+ Gold'));
         $this->assertSame('medico-pillow', Slug::make('Médico Pillow'));
         $this->assertSame('orthopedie-plus-matelas-90x190', Slug::make('  Orthopédie + Matelas 90x190  '));
         $this->assertSame('a-plus-plus-b', Slug::make('A++B'));
         $this->assertSame('relax', Slug::make('ماتلاس-Relax'));
     }
 
-    public function test_it_normalizes_the_existing_slug_without_replacing_valid_slugs_from_names(): void
+    public function test_it_normalizes_existing_slugs_and_restores_plus_tokens_from_names(): void
     {
         $this->assertSame('guide-choisir-matelas', Slug::normalizeExisting('guide-choisir-matelas', 'Titre différent'));
+        $this->assertSame('matelas-relax-plus', Slug::normalizeExisting('Matelas-relax', 'Relax+'));
+        $this->assertSame('venise-plus-gold', Slug::normalizeExisting('Venise-Gold', 'Venise+ Gold'));
         $this->assertSame('matelas-tendresse-plus', Slug::normalizeExisting('Matelas-Tendresse+'));
         $this->assertSame('matelas-venise-plus', Slug::make('Matelas-Venise+'));
         $this->assertSame('matelas-venise-plus', Slug::normalizeExisting('Matelas-Venise+'));

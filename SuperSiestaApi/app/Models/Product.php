@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\HasImageUpload;
 use App\Services\HomeSeoContent;
+use App\Support\Slug;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,9 +23,23 @@ class Product extends Model
      */
     public function resolveRouteBinding($value, $field = null)
     {
-        return $this->where('id', $value)
-                    ->orWhere('slug', $value)
-                    ->firstOrFail();
+        $requestedValue = (string) $value;
+        $product = $this->where('id', $requestedValue)
+            ->orWhereRaw('LOWER(slug) = ?', [mb_strtolower($requestedValue, 'UTF-8')])
+            ->first();
+
+        if ($product) {
+            return $product;
+        }
+
+        $canonicalSlug = Slug::make($requestedValue);
+        $matches = static::query()->get()->filter(
+            static fn (Product $candidate): bool =>
+                Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->name)
+                    === $canonicalSlug
+        );
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     /** Dossier : public/uploads/products/ */

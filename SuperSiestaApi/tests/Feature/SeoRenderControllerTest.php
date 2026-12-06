@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Gamme;
+use App\Models\Product;
 use App\Models\SeoMeta;
 use App\Models\SeoFlag;
 use App\Services\HomeSeoContent;
@@ -846,6 +847,52 @@ class SeoRenderControllerTest extends TestCase
             ->assertSee('729,500 DT')
             ->assertSee('alt="Matelas Ortho Test"', false)
             ->assertSee('og:image', false);
+    }
+
+    public function test_plus_canonical_product_slugs_resolve_legacy_rows_and_redirect_old_urls(): void
+    {
+        $relaxId = (string) Str::uuid();
+        $veniseGoldId = (string) Str::uuid();
+        DB::table('products')->insert([
+            [
+                'id' => $relaxId,
+                'name' => 'Relax+',
+                'slug' => 'Matelas-relax',
+                'categorie' => 'Matelas',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id' => $veniseGoldId,
+                'name' => 'Venise+ Gold',
+                'slug' => 'venise-gold',
+                'categorie' => 'Matelas',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $this->get('/produit/matelas-relax-plus')
+            ->assertOk()
+            ->assertSee('<h1>Relax+</h1>', false);
+        $this->get('/produit/Matelas-relax')
+            ->assertStatus(301)
+            ->assertRedirect('/produit/matelas-relax-plus');
+        $this->get('/produit/venise-plus-gold')
+            ->assertOk()
+            ->assertSee('<h1>Venise+ Gold</h1>', false);
+        $this->get('/produit/Venise-Gold')
+            ->assertStatus(301)
+            ->assertRedirect('/produit/venise-plus-gold');
+
+        $this->assertSame(
+            $veniseGoldId,
+            (new Product())->resolveRouteBinding('venise-plus-gold')?->id
+        );
+        $this->assertSame(
+            $relaxId,
+            (new Product())->resolveRouteBinding('matelas-relax-plus')?->id
+        );
     }
 
     public function test_published_blog_post_renders_complete_content_and_fallback_metadata(): void

@@ -42,7 +42,7 @@ return [
         ],
         'medico' => [
             'title' => 'Matelas orthopédique médical : confort et soutien',
-            'body' => 'Découvrez la gamme ortho-médicale :medico_name de Super Siesta. :medico_warranty_sentence Consultez sa fiche produit pour le détail des caractéristiques techniques et des conditions de garantie. L’appellation ortho-médicale ne constitue pas une certification de dispositif médical.',
+            'body' => 'Découvrez le produit :produit_name de Super Siesta. :produit_warranty_sentence Consultez sa fiche produit pour le détail des caractéristiques techniques et des conditions de garantie. L’appellation ortho-médicale ne constitue pas une certification de dispositif médical.',
             'cta_label' => 'Découvrir Medico+',
             'cta_url' => ':product_url',
         ],
@@ -71,8 +71,8 @@ return [
         ],
         [
             'question' => 'Quelle différence entre matelas orthopédique et ortho-médical ?',
-            'answer' => 'Un matelas orthopédique privilégie le soutien du corps. :medico_name associe une structure de soutien à différentes couches de confort. Ces appellations ne signifient pas nécessairement qu’il s’agit de dispositifs médicaux.',
-            'requires' => [':medico_name'],
+            'answer' => 'Un matelas orthopédique privilégie le soutien du corps. :produit_name associe une structure de soutien à différentes couches de confort. Ces appellations ne signifient pas nécessairement qu’il s’agit de dispositifs médicaux.',
+            'requires' => [':produit_name'],
         ],
         [
             'question' => 'Où acheter un matelas Super Siesta en Tunisie ?',

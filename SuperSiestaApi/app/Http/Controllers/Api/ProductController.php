@@ -77,6 +77,13 @@ class ProductController extends BaseController
                     static fn (string $slug): bool => Product::query()->where('slug', $slug)->exists()
                 ),
             ]);
+        } else {
+            $request->merge([
+                'slug' => Slug::normalizeExisting(
+                    (string) $request->input('slug'),
+                    (string) $request->input('name', '')
+                ),
+            ]);
         }
 
         $validated = $request->validate([
