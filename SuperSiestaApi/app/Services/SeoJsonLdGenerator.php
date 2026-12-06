@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Gamme;
 use App\Models\SeoMeta;
+use App\Support\Slug;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -12,9 +14,8 @@ use Illuminate\Support\Facades\Storage;
  * basic SEO meta fields (title, description, keywords, og_image) for a given
  * Schema.org type + entity.
  *
- * Called automatically by Laravel Observers whenever a watched entity is
- * created, updated or deleted, ensuring that the SeoMeta record always mirrors
- * the live data on the public page.
+ * Called automatically by Laravel Observers. It fills missing SEO values while
+ * preserving existing values that may have been edited manually.
  */
 class SeoJsonLdGenerator
 {
@@ -40,14 +41,13 @@ class SeoJsonLdGenerator
     // ──────────────────────────────────────────────────────────────────────
 
     /**
-     * Synchronise (create or update) the SeoMeta for a given entity using a
-     * known Schema.org type.  Recalculates the score after saving.
+     * Create or fill missing SeoMeta values for an entity and recalculate its score.
      *
      * @param  object  $entity       The Eloquent model instance.
      * @param  string  $schemaType   One of: Product, CollectionPage, LocalBusiness, Article, Organization, WebPage
      * @param  string  $pageId       Unique page_identifier for this SeoMeta row.
      * @param  string  $pageLabel    Human-readable label for the admin list.
-     * @param  bool    $force        If true, overwrites existing manual meta values.
+     * @param  bool    $force        Retained for compatibility; existing values are never overwritten.
      */
     public function sync(object $entity, string $schemaType, string $pageId, string $pageLabel, bool $force = false): void
     {
@@ -57,40 +57,51 @@ class SeoJsonLdGenerator
         /** @var SeoMeta $seoMeta */
         $seoMeta = SeoMeta::firstOrNew(['page_identifier' => $pageId]);
 
-        // Only overwrite auto-generated fields if no manual override has been set
-        // or if the record is new, or if force is true.
         $isNew = !$seoMeta->exists;
 
         $seoMeta->page_identifier = $pageId;
         $seoMeta->page_label      = $pageLabel;
         $seoMeta->seoable_type    = get_class($entity);
         $seoMeta->seoable_id      = $entity->id;
-        $seoMeta->is_active       = true;
-        $seoMeta->json_ld_type    = $schemaType;
-        $seoMeta->json_ld_data    = $ld;
+        if ($isNew) {
+            $seoMeta->is_active = true;
+        }
 
-        // For new records always write meta fields; for existing ones preserve
-        // manual edits (any non-null value counts as "manually set"), unless forced.
-        if ($isNew || $force || empty($seoMeta->meta_title)) {
+        if ($seoMeta->json_ld_type === null) {
+            $seoMeta->json_ld_type = $schemaType;
+        }
+        if ($seoMeta->json_ld_data === null) {
+            $seoMeta->json_ld_data = $ld;
+        }
+
+        // Existing non-null values may have been edited manually; only fill missing fields.
+        if ($seoMeta->meta_title === null) {
             $seoMeta->meta_title = $meta['meta_title'];
         }
-        if ($isNew || $force || empty($seoMeta->meta_description)) {
+        if ($seoMeta->meta_description === null) {
             $seoMeta->meta_description = $meta['meta_description'];
         }
-        if ($isNew || $force || empty($seoMeta->meta_keywords)) {
+        if ($seoMeta->meta_keywords === null) {
             $seoMeta->meta_keywords = $meta['meta_keywords'];
         }
-        if ($isNew || $force || empty($seoMeta->og_image)) {
-            $seoMeta->og_image     = $meta['og_image'];
-            $seoMeta->twitter_image = $meta['og_image'];
+        if ($seoMeta->og_image === null) {
+            $seoMeta->og_image = $meta['og_image'];
         }
-
-        // Always set OG/Twitter titles + descriptions from the live data so social
-        // previews stay in sync even when the admin has customised the main title.
-        $seoMeta->og_title            = $seoMeta->meta_title;
-        $seoMeta->og_description      = $seoMeta->meta_description;
-        $seoMeta->twitter_title       = $seoMeta->meta_title;
-        $seoMeta->twitter_description = $seoMeta->meta_description;
+        if ($seoMeta->og_title === null) {
+            $seoMeta->og_title = $seoMeta->meta_title;
+        }
+        if ($seoMeta->og_description === null) {
+            $seoMeta->og_description = $seoMeta->meta_description;
+        }
+        if ($seoMeta->twitter_image === null) {
+            $seoMeta->twitter_image = $seoMeta->og_image;
+        }
+        if ($seoMeta->twitter_title === null) {
+            $seoMeta->twitter_title = $seoMeta->og_title;
+        }
+        if ($seoMeta->twitter_description === null) {
+            $seoMeta->twitter_description = $seoMeta->og_description;
+        }
 
         $seoMeta->save();
 
@@ -240,28 +251,36 @@ class SeoJsonLdGenerator
     }
 
     // ──────────────────────────────────────────────────────────────────────
-    // CollectionPage (App\Models\Categorie)
+    // CollectionPage for categories and gammes
     // ──────────────────────────────────────────────────────────────────────
 
     protected function buildCollectionPage(object $cat, string $pageId): array
     {
-        $url = "{$this->frontUrl}/boutique?categorie=" . urlencode($cat->label ?? '');
+        $isGamme = $cat instanceof Gamme;
+        $name = $isGamme ? ($cat->name ?? '') : ($cat->label ?? '');
+        $slug = $cat->slug ?? Slug::make($name);
+        $url = $isGamme
+            ? "{$this->frontUrl}/gamme/{$slug}"
+            : "{$this->frontUrl}/boutique?categorie={$slug}";
 
         return [
             '@context'    => 'https://schema.org',
             '@type'       => 'CollectionPage',
-            'name'        => ($cat->label ?? '') . ' | Super Siesta',
-            'description' => $cat->description ?? "Découvrez notre collection {$cat->label}",
+            'name'        => $name . ' | Super Siesta',
+            'description' => $cat->description ?? "Découvrez notre collection {$name}",
             'url'         => $url,
         ];
     }
 
     protected function metaCollectionPage(object $cat): array
     {
-        $title       = mb_substr(($cat->label ?? '') . ' — Collection Super Siesta', 0, 65);
-        $description = mb_substr($cat->description ?? "Parcourez notre sélection de produits dans la catégorie {$cat->label}. Qualité et confort garantis.", 0, 155);
-        $keywords    = implode(', ', array_filter([$cat->label ?? '', 'matelas', 'literie', 'Super Siesta', 'Tunisie']));
-        $image       = $this->resolveImageUrl($cat->image ?? null);
+        $isGamme = $cat instanceof Gamme;
+        $name = $isGamme ? ($cat->name ?? '') : ($cat->label ?? '');
+        $imagePath = $isGamme ? ($cat->cover_image ?? null) : ($cat->image ?? null);
+        $title       = mb_substr($name . ' — Collection Super Siesta', 0, 65);
+        $description = mb_substr($cat->description ?? "Parcourez notre sélection de produits dans la catégorie {$name}. Qualité et confort garantis.", 0, 155);
+        $keywords    = implode(', ', array_filter([$name, 'matelas', 'literie', 'Super Siesta', 'Tunisie']));
+        $image       = $this->resolveImageUrl($imagePath);
 
         return [
             'meta_title'       => $title,
@@ -323,7 +342,7 @@ class SeoJsonLdGenerator
             'dateModified'     => $post->updated_at?->toIso8601String() ?? $published,
             'author'           => [
                 '@type' => 'Organization',
-                'name'  => config('app.name', 'Super Siesta'),
+                'name'  => 'Super Siesta',
             ],
             'publisher'        => [
                 '@type' => 'Organization',

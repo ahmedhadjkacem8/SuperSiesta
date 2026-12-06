@@ -50,6 +50,33 @@ class MetaConversionsApiService
             $customData['value'] = (float) $value;
         }
 
+        $sourceUrl = null;
+        $sourceUrlCandidates = [
+            $eventSourceUrl,
+            $userData['event_source_url'] ?? null,
+            !app()->runningInConsole() && request()->hasHeader('referer') ? request()->header('referer') : null,
+        ];
+        foreach ($sourceUrlCandidates as $candidate) {
+            if (!is_string($candidate) || trim($candidate) === '' || strlen($candidate) > 1000) {
+                continue;
+            }
+            $parts = parse_url($candidate);
+            if (
+                filter_var($candidate, FILTER_VALIDATE_URL)
+                && is_array($parts)
+                && in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            ) {
+                $sourceUrl = $candidate;
+                break;
+            }
+        }
+        if ($sourceUrl === null) {
+            Log::warning("Meta CAPI: Skipping event [{$eventName}] without a valid event source URL.", [
+                'event_id' => $eventId,
+            ]);
+            return ['status' => 'skipped', 'reason' => 'missing_event_source_url'];
+        }
+
         if (empty($this->accessToken)) {
             Log::info("Meta CAPI: Access token not configured. Skipping event [{$eventName}].");
             return ['status' => 'skipped', 'reason' => 'missing_access_token'];
@@ -61,12 +88,6 @@ class MetaConversionsApiService
         
         // Strict TND Currency Enforcement: Cannot be overridden by $customData
         $normalizedCustomData = array_merge($customData, ['currency' => $this->currency]);
-
-        // Safely resolve event_source_url (CLI / Queue worker proof)
-        $sourceUrl = $eventSourceUrl 
-            ?? ($userData['event_source_url'] ?? null)
-            ?? (!app()->runningInConsole() && request()->hasHeader('referer') ? request()->header('referer') : null)
-            ?? config('app.url', 'http://localhost');
 
         $eventPayload = [
             'event_name' => $eventName,

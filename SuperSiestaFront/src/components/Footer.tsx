@@ -111,11 +111,11 @@ export default function Footer() {
               <Phone className="w-4 h-4 text-primary flex-shrink-0" aria-hidden="true" />
               <a
                 href={`tel:${(settings.contact_phone || "+21671000000").replace(/\s+/g, '')}`}
-                onClick={() => trackGAContactClick("call", settings.contact_phone || "+216 71 000 000")}
+                onClick={() => trackGAContactClick("call", settings.contact_phone || "+216 99 015 100")}
                 className="inline-flex min-h-11 items-center hover:text-background transition-colors"
                 dir="ltr"
               >
-                {settings.contact_phone || "+216 71 000 000"}
+                {settings.contact_phone || "+216 99 015 100"}
               </a>
             </li>
             <li className="flex items-center gap-2">

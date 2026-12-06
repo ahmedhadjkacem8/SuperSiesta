@@ -117,14 +117,3 @@ export function isValidImageUrl(url: string): boolean {
     return false
   }
 }
-
-/**
- * Obtient une image avec fallback
- */
-export function getImageWithFallback(
-  imagePath: string | null | undefined,
-  fallback: string = '/images/placeholder.png'
-): string {
-  const url = getImageUrl(imagePath)
-  return url || fallback
-}

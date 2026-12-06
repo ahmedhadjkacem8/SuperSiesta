@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/apiClient';
 import { MapPin, Loader2, LayoutGrid, List, Map as MapIcon, ChevronLeft, ChevronRight } from 'lucide-react';
-import { toast } from 'sonner';
 import { ShowroomCard } from '@/components/showrooms/ShowroomCard';
 import { ShowroomsMap } from '@/components/showrooms/ShowroomsMap';
 import { useLanguage } from '@/context/LanguageContext';
@@ -32,6 +31,7 @@ export default function Showrooms() {
   const { t, isRTL } = useLanguage();
   const [showrooms, setShowrooms] = useState<Showroom[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('map');
   const [activeShowroom, setActiveShowroom] = useState<string | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
@@ -87,74 +87,33 @@ export default function Showrooms() {
     return null;
   };
 
-  const TUNISIA_BOUNDS = { minLat: 33.0, maxLat: 37.2, minLng: 8.0, maxLng: 11.0 };
-
-  const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
-    'tunis': { lat: 36.8065, lng: 10.1815 },
-    'ariana': { lat: 36.8625, lng: 10.1956 },
-    'ben arous': { lat: 36.7531, lng: 10.2189 },
-    'manouba': { lat: 36.8080, lng: 10.1010 },
-    'nabeul': { lat: 36.4561, lng: 10.7376 },
-    'zaghouan': { lat: 36.4011, lng: 10.1436 },
-    'bizerte': { lat: 37.2744, lng: 9.8739 },
-    'beja': { lat: 36.7256, lng: 9.1817 },
-    'jendouba': { lat: 36.5011, lng: 8.7802 },
-    'le kef': { lat: 36.1822, lng: 8.7149 },
-    'siliana': { lat: 36.0844, lng: 9.3708 },
-    'sousse': { lat: 35.8256, lng: 10.6369 },
-    'monastir': { lat: 35.7818, lng: 10.8262 },
-    'mahdia': { lat: 35.5047, lng: 11.0622 },
-    'sfax': { lat: 34.7406, lng: 10.7603 },
-    'kairouan': { lat: 35.6781, lng: 10.0963 },
-    'kasserine': { lat: 35.1676, lng: 8.8365 },
-    'sidi bouzid': { lat: 35.0382, lng: 9.4849 },
-    'gabes': { lat: 33.8815, lng: 10.0982 },
-    'medenine': { lat: 33.3550, lng: 10.5055 },
-    'tataouine': { lat: 32.9297, lng: 10.4518 },
-    'gafsa': { lat: 34.4250, lng: 8.7842 },
-    'tozeur': { lat: 33.9197, lng: 8.1336 },
-    'kebili': { lat: 33.7044, lng: 8.9690 },
-    'tunisie': { lat: 33.8869, lng: 9.5375 },
-  };
-
-  const generateFallbackCoords = (str: string) => {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = ((hash << 5) - hash) + str.charCodeAt(i);
-      hash |= 0;
-    }
-    const seed1 = Math.abs(Math.sin(hash)) * 10000;
-    const seed2 = Math.abs(Math.cos(hash)) * 10000;
-    const lat = TUNISIA_BOUNDS.minLat + (seed1 - Math.floor(seed1)) * (TUNISIA_BOUNDS.maxLat - TUNISIA_BOUNDS.minLat);
-    const lng = TUNISIA_BOUNDS.minLng + (seed2 - Math.floor(seed2)) * (TUNISIA_BOUNDS.maxLng - TUNISIA_BOUNDS.minLng);
-    return { lat, lng };
+  const parseCoordinate = (value: number | string | undefined): number | null => {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value !== 'string' || value.trim() === '') return null;
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : null;
   };
 
   const fetchShowrooms = async () => {
     try {
       setLoading(true);
+      setError(null);
       const resp = await api.get<any>(`/showrooms?t=${Date.now()}`);
-      let items: any[] = [];
-      if (resp?.data && Array.isArray(resp.data)) items = resp.data;
-      else if (resp && Array.isArray(resp)) items = resp;
-      else if (resp?.success && Array.isArray(resp.data?.data)) items = resp.data.data;
+      const items: Showroom[] | null = Array.isArray(resp)
+        ? resp
+        : Array.isArray(resp?.data)
+          ? resp.data
+          : Array.isArray(resp?.data?.data)
+            ? resp.data.data
+            : null;
+      if (!items) throw new Error("La réponse des showrooms est invalide.");
 
-      const processed = items.map((item: any, index: number) => {
-        if (!item.lat || !item.lng) {
-          const coords = extractCoords(item.google_maps_url);
-          if (coords) return { ...item, lat: coords.lat, lng: coords.lng };
-          const cityLower = (item.city || '').toLowerCase().trim();
-          if (CITY_COORDS[cityLower]) {
-            return {
-              ...item,
-              lat: CITY_COORDS[cityLower].lat + (Math.random() - 0.5) * 0.05,
-              lng: CITY_COORDS[cityLower].lng + (Math.random() - 0.5) * 0.05,
-            };
-          }
-          const fallback = generateFallbackCoords(item.id || item.name || String(index));
-          return { ...item, lat: fallback.lat, lng: fallback.lng };
-        }
-        return item;
+      const processed = items.map((item) => {
+        const lat = parseCoordinate(item.lat);
+        const lng = parseCoordinate(item.lng);
+        if (lat !== null && lng !== null) return { ...item, lat, lng };
+        const coords = extractCoords(item.google_maps_url ?? null);
+        return coords ? { ...item, ...coords } : item;
       });
 
       setShowrooms(processed);
@@ -179,6 +138,7 @@ export default function Showrooms() {
       }
     } catch (error) {
       console.error("Unable to load showrooms.", error);
+      setError(error instanceof Error ? error.message : "Impossible de charger les showrooms.");
     } finally {
       setLoading(false);
     }
@@ -202,6 +162,23 @@ export default function Showrooms() {
           <p className="text-muted-foreground font-black uppercase tracking-widest animate-pulse">
             Chargement...
           </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-background pt-24 pb-12 px-4">
+        <div role="alert" className="mx-auto max-w-xl rounded-3xl border border-destructive/30 bg-card p-8 text-center">
+          <p className="font-bold text-destructive">{error}</p>
+          <button
+            type="button"
+            onClick={fetchShowrooms}
+            className="mt-4 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground"
+          >
+            Réessayer
+          </button>
         </div>
       </main>
     );
@@ -257,10 +234,7 @@ export default function Showrooms() {
             <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto mb-6">
               <MapPin className="w-10 h-10 text-muted-foreground/30" aria-hidden="true" />
             </div>
-            <h2 className="text-xl font-black mb-2">Bientôt disponibles</h2>
-            <p className="text-muted-foreground font-medium">
-              Nous préparons de nouveaux espaces pour vous accueillir.
-            </p>
+            <h2 className="text-xl font-black mb-2">Aucun showroom disponible.</h2>
           </div>
         ) : (
           <>

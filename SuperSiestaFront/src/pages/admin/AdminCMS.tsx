@@ -153,8 +153,8 @@ export default function AdminCMS() {
                 <TableCell className="font-mono text-xs">{b.key}</TableCell>
                 <TableCell><Badge variant="outline" className="capitalize text-xs">{b.page}</Badge></TableCell>
                 <TableCell className="text-xs text-muted-foreground capitalize">{b.section}</TableCell>
-                <TableCell className="text-sm font-medium">{b.title || "—"}</TableCell>
-                <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">{b.content || "—"}</TableCell>
+                <TableCell className="text-sm font-medium">{b.title}</TableCell>
+                <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">{b.content}</TableCell>
                 <TableCell>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" onClick={() => openEdit(b)}><Pencil className="w-4 h-4" /></Button>

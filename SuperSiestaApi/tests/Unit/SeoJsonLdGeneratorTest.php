@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\Gamme;
 use App\Models\Product;
 use App\Services\SeoJsonLdGenerator;
 use Tests\TestCase;
@@ -26,6 +27,44 @@ class SeoJsonLdGeneratorTest extends TestCase
         $this->assertStringContainsString('450 TND', $meta['meta_title']);
         $this->assertStringContainsString('Tunisie', $meta['meta_description']);
         $this->assertStringContainsString('Tunisie', $meta['meta_keywords']);
+    }
+
+    public function test_article_author_is_the_super_siesta_organization(): void
+    {
+        config(['app.name' => 'A Different Application Name']);
+        $post = (object) [
+            'slug' => 'article-test',
+            'title' => 'Article test',
+            'excerpt' => 'Résumé de l’article.',
+            'content' => 'Contenu de l’article.',
+            'image_url' => null,
+            'published_at' => null,
+            'updated_at' => null,
+            'tags' => [],
+        ];
+
+        $jsonLd = (new SeoJsonLdGenerator())->generateJsonLd($post, 'Article', 'blog_article-test');
+
+        $this->assertSame([
+            '@type' => 'Organization',
+            'name' => 'Super Siesta',
+        ], $jsonLd['author']);
+    }
+
+    public function test_gamme_collection_schema_uses_its_public_route_and_name(): void
+    {
+        $gamme = new Gamme();
+        $gamme->name = 'Collection Confort';
+        $gamme->slug = 'collection-confort';
+        $gamme->description = 'Une collection pour un sommeil confortable.';
+
+        $generator = new SeoJsonLdGenerator();
+        $jsonLd = $generator->generateJsonLd($gamme, 'CollectionPage', 'gamme_collection-confort');
+        $meta = $generator->generateMetaFields($gamme, 'CollectionPage');
+
+        $this->assertSame('Collection Confort | Super Siesta', $jsonLd['name']);
+        $this->assertStringEndsWith('/gamme/collection-confort', $jsonLd['url']);
+        $this->assertSame('Collection Confort — Collection Super Siesta', $meta['meta_title']);
     }
 
     public function test_showroom_schema_uses_tunisia_country_code(): void

@@ -622,15 +622,17 @@ export default function AdminShowrooms() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-4 gap-x-8 text-[13px]">
                     <div className="space-y-1">
                       <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Contact Direct</p>
-                      <p className="font-semibold text-foreground/80">{s.phone || "—"}</p>
-                      <p className="text-xs text-muted-foreground">{s.email || "—"}</p>
+                      {s.phone && <p className="font-semibold text-foreground/80">{s.phone}</p>}
+                      {s.email && <p className="text-xs text-muted-foreground">{s.email}</p>}
                     </div>
 
                     <div className="space-y-1 border-l border-border/50 pl-6">
                       <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest font-sans">Horaires & Jours</p>
-                      <div className="flex items-center gap-2 font-bold text-primary mb-2">
-                        <Clock className="w-4 h-4" /> {s.opening_hours_from} - {s.opening_hours_until}
-                      </div>
+                      {s.opening_hours_from && s.opening_hours_until && (
+                        <div className="flex items-center gap-2 font-bold text-primary mb-2">
+                          <Clock className="w-4 h-4" /> {s.opening_hours_from} - {s.opening_hours_until}
+                        </div>
+                      )}
 
                       {s.images && s.images.length > 0 && (
                         <div className="flex flex-wrap gap-1 mb-2">
@@ -640,27 +642,28 @@ export default function AdminShowrooms() {
                         </div>
                       )}
 
-                      <div className="flex gap-1 mt-1">
-                        {Object.keys(DAYS_FR).map(day => {
-                          let days = s.opening_days;
-                          if (typeof days === 'string') {
-                            try { days = JSON.parse(days); } catch (e) { days = null; }
-                          }
-                          const isActive = days && (days as any)[day] === true;
-                          
-                          return (
-                            <span key={day} className={`w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-black ${isActive ? "bg-primary/20 text-primary border border-primary/20" : "bg-muted text-muted-foreground"}`}>
-                              {DAYS_FR[day][0]}
-                            </span>
-                          );
-                        })}
-                      </div>
+                      {(() => {
+                        let days = s.opening_days;
+                        if (typeof days === 'string') {
+                          try { days = JSON.parse(days); } catch { days = null; }
+                        }
+                        if (!days || typeof days !== 'object' || Array.isArray(days)) return null;
+                        return (
+                          <div className="flex gap-1 mt-1">
+                            {Object.keys(DAYS_FR).map(day => (
+                              <span key={day} className={`w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-black ${(days as Record<string, boolean>)[day] === true ? "bg-primary/20 text-primary border border-primary/20" : "bg-muted text-muted-foreground"}`}>
+                                {DAYS_FR[day][0]}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="space-y-1 border-l border-border/50 pl-6 hidden lg:block">
                       <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Responsable</p>
-                      <p className="font-bold text-foreground/80">{s.contact_person_name || "—"}</p>
-                      <p className="text-xs text-muted-foreground">{s.contact_person_phone || "—"}</p>
+                      {s.contact_person_name && <p className="font-bold text-foreground/80">{s.contact_person_name}</p>}
+                      {s.contact_person_phone && <p className="text-xs text-muted-foreground">{s.contact_person_phone}</p>}
                     </div>
                   </div>
 

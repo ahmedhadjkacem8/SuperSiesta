@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Categorie;
+use App\Support\Slug;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -24,6 +25,10 @@ class CategorieController extends BaseController
             'color' => 'nullable|string|max:50',
             'text_color' => 'nullable|string|max:50',
         ]);
+        $validated['slug'] = Slug::unique(
+            $validated['label'],
+            static fn (string $slug): bool => Categorie::query()->where('slug', $slug)->exists()
+        );
 
         $category = new Categorie($validated);
         
@@ -53,6 +58,15 @@ class CategorieController extends BaseController
             'color' => 'nullable|string|max:50',
             'text_color' => 'nullable|string|max:50',
         ]);
+        if ($validated['label'] !== $categorie->label || !$categorie->slug) {
+            $validated['slug'] = Slug::unique(
+                $validated['label'],
+                static fn (string $slug): bool => Categorie::query()
+                    ->where('slug', $slug)
+                    ->where('id', '!=', $categorie->id)
+                    ->exists()
+            );
+        }
 
         $categorie->fill($validated);
 

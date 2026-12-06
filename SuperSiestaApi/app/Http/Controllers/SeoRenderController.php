@@ -10,16 +10,24 @@ use App\Models\HeroSlide;
 use App\Models\Product;
 use App\Models\Review;
 use App\Models\SeoMeta;
+use App\Models\Showroom;
 use App\Models\Setting;
 use App\Services\ShowroomStructuredData;
+use App\Services\HomeSeoContent;
+use App\Services\SlugRedirectService;
+use App\Support\Slug;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 
 class SeoRenderController extends Controller
 {
     public function render(Request $request, string $slug = null)
     {
+        $canonicalPath = app(SlugRedirectService::class)->canonicalPathFor($request->getRequestUri());
+        if ($canonicalPath !== null && $canonicalPath !== $request->getRequestUri()) {
+            return redirect()->to($canonicalPath, 301);
+        }
+
         // Reconstitue l'identifiant selon le type de route appelée
         $routeName = $request->route()->getName(); // ex: 'seo.produit'
 
@@ -32,6 +40,7 @@ class SeoRenderController extends Controller
             'seo.produit'    => 'product_' . $slug,
             'seo.categorie'  => 'categorie_' . $slug,
             'seo.blog'       => 'blog_' . $slug,
+            'seo.gamme'      => 'gamme_' . $slug,
             'seo.showrooms'  => 'showrooms',
             'seo.boutique'   => 'boutique',
             default          => 'global',
@@ -39,20 +48,78 @@ class SeoRenderController extends Controller
 
         $category = null;
         $categorySlug = null;
+        $product = null;
+        $blogPost = null;
+        $gamme = null;
+
+        if ($routeName === 'seo.produit') {
+            $product = Product::with('sizes')
+                ->whereRaw('LOWER(slug) = ?', [mb_strtolower($slug, 'UTF-8')])
+                ->first()
+                ?? Product::with('sizes')->get()->first(
+                    static fn (Product $candidate): bool =>
+                        Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->name)
+                            === Slug::make($slug)
+                );
+            abort_unless($product, 404);
+            if (
+                !SeoMeta::where('page_identifier', $identifier)->exists()
+                && (string) $product->slug !== $slug
+            ) {
+                $identifier = 'product_' . $product->slug;
+            }
+        } elseif ($routeName === 'seo.blog') {
+            $blogPost = BlogPost::published()
+                ->whereRaw('LOWER(slug) = ?', [mb_strtolower($slug, 'UTF-8')])
+                ->first()
+                ?? BlogPost::published()->get()->first(
+                    static fn (BlogPost $candidate): bool =>
+                        Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->title)
+                            === Slug::make($slug)
+                );
+            abort_unless($blogPost, 404);
+            if (
+                !SeoMeta::where('page_identifier', $identifier)->exists()
+                && (string) $blogPost->slug !== $slug
+            ) {
+                $identifier = 'blog_' . $blogPost->slug;
+            }
+        } elseif ($routeName === 'seo.categorie') {
+            $category = Categorie::query()->get()->first(
+                fn (Categorie $candidate): bool =>
+                    (string) ($candidate->slug ?: Slug::make($candidate->label ?: (string) $candidate->id)) === $slug
+            );
+            abort_unless($category, 404);
+            $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
+            $identifier = 'categorie_' . $categorySlug;
+        } elseif ($routeName === 'seo.gamme') {
+            $gamme = Gamme::where('slug', $slug)->first()
+                ?? Gamme::query()->get()->first(
+                    static fn (Gamme $candidate): bool =>
+                        Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->name) === $slug
+                );
+            abort_unless($gamme, 404);
+            if (
+                !SeoMeta::where('page_identifier', $identifier)->exists()
+                && (string) $gamme->slug !== $slug
+            ) {
+                $identifier = 'gamme_' . $gamme->slug;
+            }
+        }
 
         if ($routeName === 'seo.boutique') {
             $requestedCategory = $request->query('categorie');
 
             if (is_string($requestedCategory) && $requestedCategory !== '') {
-                $categories = Categorie::query()->get(['id', 'label', 'description']);
+                $categories = Categorie::query()->get(['id', 'label', 'slug', 'description']);
                 $category = $categories->first(fn (Categorie $candidate): bool =>
-                    Str::slug($candidate->label ?: (string) $candidate->id) === $requestedCategory
+                    (string) ($candidate->slug ?: Slug::make($candidate->label ?: (string) $candidate->id)) === $requestedCategory
                 ) ?? $categories->first(fn (Categorie $candidate): bool =>
                     $candidate->label === $requestedCategory
                 );
 
                 if ($category) {
-                    $categorySlug = Str::slug($category->label ?: (string) $category->id);
+                    $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
                     $identifier = 'categorie_' . $categorySlug;
                 }
             }
@@ -62,7 +129,7 @@ class SeoRenderController extends Controller
         // Enables social crawlers and SEO debug tools to test/preview individual showroom metadata.
         if ($routeName === 'seo.showrooms' && ($request->has('showroom') || $request->has('id'))) {
             $param = $request->query('showroom') ?? $request->query('id');
-            $targetId = str_starts_with($param, 'showroom_') ? $param : 'showroom_' . \Illuminate\Support\Str::slug($param);
+            $targetId = str_starts_with($param, 'showroom_') ? $param : 'showroom_' . Slug::make($param);
 
             $specificSeo = SeoMeta::where('page_identifier', $targetId)
                 ->orWhere('seoable_id', $param)
@@ -80,84 +147,101 @@ class SeoRenderController extends Controller
             default       => 'website',
         };
 
+        $frontUrl = rtrim(env('FRONTEND_URL', $request->getSchemeAndHttpHost()), '/');
+        $productionSiteUrl = $this->productionFrontendUrl();
+
         // Cache court (5 min) pour éviter une requête DB à chaque hit de bot
         $seo = Cache::remember("seo_render:{$identifier}", 300, function () use ($identifier) {
             return SeoMeta::where('page_identifier', $identifier)->first();
         });
 
-        // 404 propre pour les pages entity supprimées (produit/blog/catégorie qui n'existe plus)
-        // — évite de faire croire au bot qu'une page morte existe toujours avec un 200.
-        $isEntityRoute = in_array($routeName, ['seo.produit', 'seo.categorie', 'seo.blog']);
-        if (!$seo && $isEntityRoute) {
-            abort(404);
+        $fallbackTitle = match ($routeName) {
+            'seo.produit' => $product->name . ' | Super Siesta',
+            'seo.blog' => $blogPost->title . ' | Blog Super Siesta',
+            'seo.categorie' => $category->label . ' | Super Siesta',
+            'seo.gamme' => $gamme->name . ' | Super Siesta',
+            'seo.boutique' => 'Boutique de literie | Super Siesta',
+            'seo.showrooms' => 'Nos showrooms | Super Siesta',
+            'seo.about' => 'À propos | Super Siesta',
+            'seo.contact' => 'Contact | Super Siesta',
+            'seo.blog_index' => 'Conseils literie et sommeil | Super Siesta',
+            default => 'Super Siesta | Matelas et literie',
+        };
+        $fallbackDescription = match ($routeName) {
+            'seo.produit' => $this->seoPlainText($product->description)
+                ?: "Découvrez {$product->name} et ses dimensions chez Super Siesta.",
+            'seo.blog' => $this->seoPlainText($blogPost->excerpt)
+                ?: $this->seoPlainText($blogPost->content),
+            'seo.categorie' => $this->seoPlainText($category->description)
+                ?: "Découvrez notre sélection de {$category->label} chez Super Siesta.",
+            'seo.gamme' => $this->seoPlainText($gamme->description)
+                ?: "Découvrez la gamme {$gamme->name} chez Super Siesta.",
+            'seo.boutique' => 'Explorez les matelas, sommiers et accessoires de literie Super Siesta.',
+            'seo.showrooms' => 'Retrouvez les showrooms Super Siesta, leurs adresses, horaires et coordonnées.',
+            'seo.about' => 'Découvrez Super Siesta et son savoir-faire en literie.',
+            'seo.contact' => 'Contactez Super Siesta pour toute question sur nos produits et showrooms.',
+            'seo.blog_index' => 'Retrouvez les conseils Super Siesta sur la literie et le sommeil.',
+            default => 'Découvrez notre sélection de matelas, sommiers et accessoires de literie.',
+        };
+        if ($routeName === 'seo.blog' && $fallbackDescription === '') {
+            $fallbackDescription = "Lisez l'article {$blogPost->title} sur le blog Super Siesta.";
         }
+        $fallbackDescription = mb_substr($fallbackDescription, 0, 160);
+        $fallbackImage = match ($routeName) {
+            'seo.home' => '/images/TopRelax-1.jpg',
+            'seo.produit' => $product->image,
+            'seo.blog' => $blogPost->image_url,
+            'seo.categorie' => $category->image,
+            'seo.gamme' => $gamme->cover_image,
+            default => null,
+        };
 
-        // Fallback si aucune entrée trouvée (pages statiques sans entrée SEO configurée)
-        $title       = $seo?->meta_title ?: $seo?->og_title ?: $seo?->page_label ?: 'Super Siesta | Matelas et literie';
-        $description = $seo?->meta_description
-            ?: $seo?->og_description
-            ?: 'Découvrez notre sélection de matelas, sommiers et accessoires de literie pour un sommeil plus confortable.';
-        $image       = $seo?->og_image ?? '/default-og-image.jpg';
+        $title       = $seo?->meta_title ?: $seo?->og_title ?: $seo?->page_label ?: $fallbackTitle;
+        $description = $seo?->meta_description ?: $seo?->og_description ?: $fallbackDescription;
+        $adminOgImage = is_string($seo?->og_image) ? trim($seo->og_image) : '';
+        $image       = $adminOgImage !== '' ? $adminOgImage : ($fallbackImage ?: '/default-og-image.jpg');
         $ogType      = $seo?->og_type ?? $defaultOgType;
         $ogLocale    = $seo?->og_locale ?? 'fr_FR';
         $robots      = $seo?->meta_robots ?? 'index, follow';
 
-        // Build the public frontend URL using FRONTEND_URL from env, falling back to request host
-        $frontUrl = rtrim(env('FRONTEND_URL', $request->getSchemeAndHttpHost()), '/');
         $url      = $frontUrl . $request->getPathInfo();
         $bodyContent = '';
 
+        $homeSeoContent = null;
         if ($routeName === 'seo.home') {
-            $bodyContent = $this->buildHomeContent($frontUrl);
-        }
-
-        if ($routeName === 'seo.boutique' && $request->query->has('categorie')) {
-            $url = $category && $categorySlug
-                ? $frontUrl . '/boutique?categorie=' . rawurlencode($categorySlug)
-                : $frontUrl . '/boutique';
+            $homeSeoContent = app(HomeSeoContent::class)->resolve();
+            $bodyContent = $this->buildHomeContent($frontUrl, $homeSeoContent);
+            $title = $homeSeoContent['meta']['title'];
+            $description = $homeSeoContent['meta']['description'];
         }
 
         if ($category) {
-            $categoryText = html_entity_decode(
-                strip_tags((string) $category->description),
-                ENT_QUOTES | ENT_HTML5,
-                'UTF-8'
-            );
-            $categoryText = trim((string) preg_replace('/\s+/u', ' ', $categoryText));
-
-            if ($categoryText === '') {
-                $categoryText = "Découvrez notre sélection de {$category->label}.";
-            }
-
-            $categoryText = mb_substr($categoryText, 0, 300);
-            $title = $seo?->meta_title ?: $seo?->og_title ?: "{$category->label} | Super Siesta";
-            $description = $seo?->meta_description
-                ?: $seo?->og_description
-                ?: mb_substr($categoryText, 0, 160);
-
-            $products = Product::query()
-                ->where('categorie', $category->label)
-                ->whereNotNull('slug')
-                ->where('slug', '!=', '')
-                ->orderBy('sort_order')
-                ->orderBy('created_at')
-                ->get(['name', 'slug']);
-
-            $productLinks = '';
-            foreach ($products as $product) {
-                $productUrl = '/produit/' . rawurlencode($product->slug);
-                $productLinks .= '<li><a href="' . e($productUrl) . '">' . e($product->name) . '</a></li>';
-            }
-
-            $bodyContent = '<main><h1>' . e($category->label) . '</h1>'
-                . '<p>' . e($categoryText) . '</p><ul>' . $productLinks . '</ul></main>';
+            $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
+            $url = $frontUrl . '/boutique?categorie=' . $categorySlug;
+            $bodyContent = $this->buildCategorySeoBody($category);
+        } elseif ($product) {
+            $url = $frontUrl . '/produit/' . $product->slug;
+            $bodyContent = $this->buildProductSeoBody($product, $frontUrl);
+        } elseif ($blogPost) {
+            $url = $frontUrl . '/blog/' . $blogPost->slug;
+            $bodyContent = $this->buildBlogSeoBody($blogPost, $frontUrl);
+        } elseif ($gamme) {
+            $canonicalGammeSlug = Slug::normalizeExisting((string) $gamme->slug, (string) $gamme->name);
+            $url = $frontUrl . '/gamme/' . $canonicalGammeSlug;
+            $bodyContent = $this->buildGammeSeoBody($gamme, $frontUrl);
+        } elseif ($routeName === 'seo.boutique') {
+            $bodyContent = $this->buildBoutiqueSeoBody($frontUrl);
+        } elseif ($routeName === 'seo.showrooms') {
+            $bodyContent = $this->buildShowroomsSeoBody($frontUrl);
+        } elseif ($routeName === 'seo.blog_index') {
+            $bodyContent = $this->buildBlogIndexSeoBody();
+        } elseif ($routeName !== 'seo.home') {
+            $bodyContent = '<main><h1>' . e($fallbackTitle) . '</h1><p>' . e($fallbackDescription) . '</p></main>';
         }
 
         // Bug fix : og_image / twitter_image stockés en base sont souvent des chemins
         // relatifs ("/storage/seo/xxx.jpg") — Facebook/Twitter exigent une URL absolue.
-        if ($image && !str_starts_with($image, 'http')) {
-            $image = $frontUrl . '/' . ltrim($image, '/');
-        }
+        $image = $this->absoluteOgImageUrl($productionSiteUrl, $image) ?? $image;
 
         // Sécurité : échapper le contenu injecté dans le HTML
         $title       = e($title);
@@ -174,15 +258,81 @@ class SeoRenderController extends Controller
         // multiple physical locations from a single page.
         // ──────────────────────────────────────────────────────────────────
         $jsonLdScript = '';
+        $adminJsonLd = $seo?->json_ld_data;
+        $hasAdminJsonLd = is_array($adminJsonLd) && $adminJsonLd !== [];
 
-        if ($routeName === 'seo.showrooms') {
+        if ($routeName === 'seo.home' && $hasAdminJsonLd) {
+            $jsonLd = json_encode(
+                $adminJsonLd,
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+            );
+            $jsonLdScript = "<script type=\"application/ld+json\" data-seo-jsonld-source=\"seo-meta\">{$jsonLd}</script>";
+        } elseif ($routeName === 'seo.home') {
+            $homepageJsonLd = [
+                '@context' => 'https://schema.org',
+                '@graph' => [
+                    [
+                        '@type' => 'Organization',
+                        '@id' => $productionSiteUrl . '/#organization',
+                        'name' => 'Super Siesta',
+                        'url' => $productionSiteUrl . '/',
+                        'logo' => [
+                            '@type' => 'ImageObject',
+                            'url' => $this->absoluteOgImageUrl($productionSiteUrl, '/images/logo.png'),
+                        ],
+                    ],
+                    [
+                        '@type' => 'WebSite',
+                        '@id' => $productionSiteUrl . '/#website',
+                        'name' => 'Super Siesta',
+                        'url' => $productionSiteUrl . '/',
+                        'publisher' => ['@id' => $productionSiteUrl . '/#organization'],
+                    ],
+                ],
+            ];
+            $homepageJson = json_encode(
+                $homepageJsonLd,
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+            );
+            if ($homepageJson === false) {
+                throw new \RuntimeException('Unable to encode homepage Organization/WebSite structured data.');
+            }
+            $jsonLdScript = "<script type=\"application/ld+json\" data-seo-jsonld-source=\"homepage-fallback\">{$homepageJson}</script>";
+        } elseif ($routeName === 'seo.showrooms') {
             $jsonLdScript = $this->buildShowroomsJsonLd($frontUrl);
         } elseif ($seo && $seo->json_ld_data && !$this->containsFaqPageSchema($seo->json_ld_data)) {
             $jsonLd = json_encode(
                 $seo->json_ld_data,
-                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
             );
-            $jsonLdScript = "<script type=\"application/ld+json\">{$jsonLd}</script>";
+            $jsonLdScript = "<script type=\"application/ld+json\" data-seo-jsonld-source=\"seo-meta\">{$jsonLd}</script>";
+        }
+
+        if ($routeName === 'seo.home' && !$hasAdminJsonLd) {
+            $faq = $homeSeoContent['faq'] ?? [];
+            $faqSchema = [
+                '@context' => 'https://schema.org',
+                '@type' => 'FAQPage',
+                'mainEntity' => array_map(
+                    fn (array $item): array => [
+                        '@type' => 'Question',
+                        'name' => $item['question'],
+                        'acceptedAnswer' => [
+                            '@type' => 'Answer',
+                            'text' => $this->homePlainText($item['answer']),
+                        ],
+                    ],
+                    $faq
+                ),
+            ];
+            $faqJson = json_encode(
+                $faqSchema,
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+            );
+            if ($faqJson === false) {
+                throw new \RuntimeException('Unable to encode homepage FAQ structured data.');
+            }
+            $jsonLdScript .= "<script type=\"application/ld+json\">{$faqJson}</script>";
         }
 
         $html = <<<HTML
@@ -220,6 +370,285 @@ HTML;
         return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
     }
 
+    private function buildProductSeoBody(Product $product, string $frontUrl): string
+    {
+        $html = '<main><h1>' . e($product->name) . '</h1>';
+        $description = $this->homeRichText($product->description);
+        if ($description !== '') {
+            $html .= '<section aria-label="Description du produit">' . $description . '</section>';
+        }
+
+        $imagePaths = array_values(array_filter(array_merge(
+            [$product->image],
+            is_array($product->images) ? $product->images : []
+        )));
+        foreach ($imagePaths as $imagePath) {
+            $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $imagePath);
+            if ($imageUrl !== null) {
+                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($product->name) . '" loading="lazy" decoding="async" />';
+            }
+        }
+
+        if ($product->sizes->isNotEmpty()) {
+            $html .= '<section><h2>Dimensions et prix</h2><ul>';
+            foreach ($product->sizes as $size) {
+                $price = number_format((float) $size->price, 3, ',', ' ');
+                $html .= '<li>' . e($size->label) . ' : ' . $price . ' DT</li>';
+            }
+            $html .= '</ul></section>';
+        }
+
+        return $html . '</main>';
+    }
+
+    private function buildBlogSeoBody(BlogPost $post, string $frontUrl): string
+    {
+        $html = '<main><article><h1>' . e($post->title) . '</h1>';
+        $date = $post->published_at ?? $post->created_at;
+        if ($date) {
+            $dateValue = $date->toDateString();
+            $html .= '<p><time datetime="' . e($dateValue) . '">' . e($date->format('d/m/Y')) . '</time>'
+                . ' · Auteur : Super Siesta</p>';
+        } else {
+            $html .= '<p>Auteur : Super Siesta</p>';
+        }
+
+        if ($post->image_url) {
+            $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $post->image_url);
+            if ($imageUrl !== null) {
+                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($post->title) . '" loading="lazy" decoding="async" />';
+            }
+        }
+
+        $content = trim((string) $post->content);
+        if ($content === '') {
+            $content = trim((string) $post->excerpt);
+        }
+        foreach (preg_split('/\R{2,}/u', $content, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $paragraph) {
+            $html .= '<p>' . nl2br(e(trim($paragraph))) . '</p>';
+        }
+
+        return $html . '</article></main>';
+    }
+
+    private function buildCategorySeoBody(Categorie $category): string
+    {
+        $description = $this->homeRichText($category->description);
+        $html = '<main><h1>' . e($category->label) . '</h1>';
+        if ($description !== '') {
+            $html .= '<section>' . $description . '</section>';
+        }
+
+        $products = Product::query()
+            ->where('categorie', $category->label)
+            ->whereNotNull('slug')
+            ->where('slug', '!=', '')
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->get(['name', 'slug']);
+        $html .= $this->renderProductLinks($products);
+
+        return $html . '</main>';
+    }
+
+    private function buildBoutiqueSeoBody(string $frontUrl): string
+    {
+        $html = '<main><h1>Boutique de literie Super Siesta</h1>'
+            . '<p>Explorez les matelas, sommiers et accessoires de literie disponibles.</p>';
+        $categories = Categorie::query()->orderBy('sort_order')->get(['id', 'label', 'slug']);
+        if ($categories->isNotEmpty()) {
+            $html .= '<section><h2>Catégories</h2><ul>';
+            foreach ($categories as $category) {
+                $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
+                $href = '/boutique?categorie=' . $categorySlug;
+                $html .= '<li><a href="' . e($href) . '">' . e($category->label) . '</a></li>';
+            }
+            $html .= '</ul></section>';
+        }
+
+        $products = Product::query()
+            ->whereNotNull('slug')
+            ->where('slug', '!=', '')
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->get(['name', 'slug']);
+        $html .= '<section><h2>Produits</h2>' . $this->renderProductLinks($products) . '</section>';
+
+        return $html . '</main>';
+    }
+
+    private function renderProductLinks(iterable $products): string
+    {
+        $items = '';
+        foreach ($products as $product) {
+            $href = '/produit/' . $product->slug;
+            $items .= '<li><a href="' . e($href) . '">' . e($product->name) . '</a></li>';
+        }
+
+        return $items === '' ? '<p>Aucun produit disponible pour le moment.</p>' : '<ul>' . $items . '</ul>';
+    }
+
+    private function buildGammeSeoBody(Gamme $gamme, string $frontUrl): string
+    {
+        $html = '<main><article><h1>' . e($gamme->name) . '</h1>';
+        $description = $this->homeRichText($gamme->description);
+        if ($description !== '') {
+            $html .= '<section>' . $description . '</section>';
+        }
+        if ($gamme->cover_image) {
+            $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $gamme->cover_image);
+            if ($imageUrl !== null) {
+                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($gamme->name) . '" loading="lazy" decoding="async" />';
+            }
+        }
+
+        $products = Product::query()
+            ->where('gamme', $gamme->name)
+            ->whereNotNull('slug')
+            ->where('slug', '!=', '')
+            ->orderBy('sort_order')
+            ->get(['name', 'slug']);
+        if ($products->isNotEmpty()) {
+            $html .= '<section><h2>Produits de la gamme</h2>' . $this->renderProductLinks($products) . '</section>';
+        }
+
+        return $html . '</article></main>';
+    }
+
+    private function buildShowroomsSeoBody(string $frontUrl): string
+    {
+        $showrooms = Showroom::query()->orderBy('sort_order')->get();
+        $html = '<main><h1>Nos showrooms Super Siesta</h1>';
+
+        foreach ($showrooms as $showroom) {
+            $html .= '<section><h2>' . e($showroom->name) . '</h2>';
+            $address = trim(implode(', ', array_filter([$showroom->address, $showroom->city])));
+            if ($address !== '') {
+                $html .= '<p><strong>Adresse :</strong> ' . e($address) . '</p>';
+            }
+            if (is_string($showroom->phone) && trim($showroom->phone) !== '') {
+                $phone = trim($showroom->phone);
+                $html .= '<p><strong>Téléphone :</strong> <a href="tel:' . e($phone) . '">' . e($phone) . '</a></p>';
+            }
+
+            $hours = trim((string) ($showroom->opening_hours ?? ''));
+            if ($hours === '') {
+                $days = $showroom->opening_days;
+                if (is_string($days)) {
+                    $days = json_decode($days, true);
+                }
+                if (is_array($days)) {
+                    $dayNames = array_is_list($days)
+                        ? $days
+                        : array_keys(array_filter($days));
+                    $timeRange = trim(
+                        (string) ($showroom->opening_hours_from ?? '')
+                        . ' – '
+                        . (string) ($showroom->opening_hours_until ?? ''),
+                        ' –'
+                    );
+                    $hours = implode(', ', array_map('strval', $dayNames));
+                    if ($timeRange !== '') {
+                        $hours = trim($hours . ' : ' . $timeRange, ' :');
+                    }
+                }
+            }
+            if ($hours !== '') {
+                $html .= '<p><strong>Horaires :</strong> ' . e($hours) . '</p>';
+            }
+
+            if ($showroom->image_url) {
+                $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $showroom->image_url);
+                if ($imageUrl !== null) {
+                    $html .= '<img src="' . e($imageUrl) . '" alt="' . e($showroom->name) . '" loading="lazy" decoding="async" />';
+                }
+            }
+            $html .= '</section>';
+        }
+
+        if ($showrooms->isEmpty()) {
+            $html .= '<p>Les informations des showrooms seront bientôt disponibles.</p>';
+        }
+
+        return $html . '</main>';
+    }
+
+    private function buildBlogIndexSeoBody(): string
+    {
+        $posts = BlogPost::published()
+            ->orderBy('published_at', 'desc')
+            ->get(['title', 'slug', 'excerpt', 'published_at']);
+        $html = '<main><h1>Conseils literie et sommeil</h1><ul>';
+        foreach ($posts as $post) {
+            $href = '/blog/' . $post->slug;
+            $html .= '<li><article><h2><a href="' . e($href) . '">' . e($post->title) . '</a></h2>';
+            $excerpt = $this->seoPlainText($post->excerpt);
+            if ($excerpt !== '') {
+                $html .= '<p>' . e($excerpt) . '</p>';
+            }
+            $html .= '</article></li>';
+        }
+        $html .= '</ul></main>';
+
+        return $html;
+    }
+
+    private function seoPlainText(mixed $value): string
+    {
+        if (!is_scalar($value)) {
+            return '';
+        }
+
+        $text = html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    private function absoluteSeoImageUrl(string $frontUrl, mixed $path): ?string
+    {
+        if (!is_string($path) || trim($path) === '') {
+            return null;
+        }
+
+        $path = trim($path);
+        if (preg_match('#^https?://#i', $path) === 1) {
+            return $path;
+        }
+
+        return rtrim($frontUrl, '/') . '/' . ltrim($path, '/');
+    }
+
+    private function absoluteOgImageUrl(string $frontUrl, mixed $path): ?string
+    {
+        if (!is_string($path) || trim($path) === '') {
+            return null;
+        }
+
+        $path = trim($path);
+        if (preg_match('#^https?://#i', $path) === 1) {
+            $parts = parse_url($path);
+            $path = ($parts['path'] ?? '/')
+                . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        }
+
+        return rtrim($frontUrl, '/') . '/' . ltrim($path, '/');
+    }
+
+    private function productionFrontendUrl(): string
+    {
+        $configuredUrl = trim((string) config('app.frontend_url', ''));
+        $parts = parse_url($configuredUrl);
+        $host = strtolower($parts['host'] ?? '');
+
+        if (
+            ($parts['scheme'] ?? '') === 'https'
+            && in_array($host, ['siestaofficiel.com', 'www.siestaofficiel.com'], true)
+        ) {
+            return 'https://' . $host;
+        }
+
+        return 'https://www.siestaofficiel.com';
+    }
+
     private function containsFaqPageSchema(mixed $data): bool
     {
         if (!is_array($data)) {
@@ -240,14 +669,14 @@ HTML;
         return false;
     }
 
-    private function buildHomeContent(string $frontUrl): string
+    private function buildHomeContent(string $frontUrl, array $seoContent): string
     {
         $apiProducts = Product::query()
             ->with('sizes')
             ->orderBy('sort_order')
             ->orderBy('created_at')
             ->limit(15)
-            ->get(['id', 'name', 'slug', 'categorie', 'fermete', 'gamme', 'badge']);
+            ->get(['id', 'name', 'slug', 'categorie', 'fermete', 'gamme', 'badge', 'image']);
         $products = $apiProducts
             ->filter(fn (Product $product): bool => $product->sizes->isNotEmpty())
             ->values();
@@ -264,7 +693,7 @@ HTML;
             ->limit(6)
             ->get(['title', 'slug', 'excerpt', 'category']);
         $categories = Categorie::query()->orderBy('sort_order', 'asc')->get(['label', 'description']);
-        $gammes = Gamme::query()->orderBy('sort_order')->limit(20)->get(['name']);
+        $gammes = collect($seoContent['ranges'] ?? [])->take(20);
         $dimensions = Dimension::query()
             ->orderBy('sort_order', 'asc')
             ->orderBy('label', 'asc')
@@ -275,12 +704,7 @@ HTML;
 
         $trustBadges = json_decode((string) ($settings['trust_badges'] ?? ''), true);
         if (!is_array($trustBadges) || !array_is_list($trustBadges) || $trustBadges === []) {
-            $trustBadges = [
-                ['title' => 'Livraison gratuite', 'sub' => 'Partout en Tunisie'],
-                ['title' => 'Paiement à la livraison', 'sub' => 'Sans frais cachés'],
-                ['title' => 'Garantie 10 ans', 'sub' => 'Sur tous nos matelas'],
-                ['title' => 'Service client 24/7', 'sub' => '+216 71 000 000'],
-            ];
+            $trustBadges = [];
         }
         $trustBadges = array_values(array_filter($trustBadges, 'is_array'));
 
@@ -290,7 +714,7 @@ HTML;
             : [
                 'badge' => 'OFFRE LIMITÉE',
                 'title' => "Jusqu'à -20% sur les top modèles",
-                'description' => 'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse pour des nuits inoubliables.',
+                'description' => 'Profitez de nos offres du moment sur les matelas disponibles.',
                 'link_text' => "Profiter de l'offre",
                 'link_url' => '/boutique',
             ];
@@ -301,12 +725,6 @@ HTML;
         $promoBadge = $this->homeText($promoBadgeValue);
         $promoTitle = $this->homeText($promo['title'] ?? '');
         $promoDescriptionValue = is_scalar($promo['description'] ?? null) ? (string) $promo['description'] : '';
-        if (in_array($promoDescriptionValue, [
-            'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse pour des nuits inoubliables.',
-            'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse.',
-        ], true)) {
-            $promoDescriptionValue = 'Profitez de nos meilleures offres sur les matelas Top Relax et Tendresse.';
-        }
         $promoDescription = $this->homeText($promoDescriptionValue);
         $promoLinkTextValue = is_scalar($promo['link_text'] ?? null) ? (string) $promo['link_text'] : '';
         if ($promoLinkTextValue === '') {
@@ -314,7 +732,29 @@ HTML;
         }
         $promoLinkText = $promoLinkTextValue;
 
-        $html = '<main><h1>Découvrez nos matelas, sommiers et accessoires de literie</h1>';
+        $renderSeoBlock = function (array $block, string $heading = 'h2') use ($frontUrl): string {
+            $title = $this->homeText($block['title'] ?? '');
+            $body = $this->homeRichText($block['body'] ?? '');
+            $cta = $this->homeAnchor(
+                $this->homeHref($frontUrl, $block['cta_url'] ?? '/boutique'),
+                $block['cta_label'] ?? ''
+            );
+            $markup = '';
+            if ($title !== '') {
+                $markup .= '<' . $heading . '>' . $title . '</' . $heading . '>';
+            }
+            if ($body !== '') {
+                $markup .= $body;
+            }
+            if ($cta !== '') {
+                $markup .= '<p>' . $cta . '</p>';
+            }
+            return $markup;
+        };
+        $renderSeoSection = static fn (array $block, string $heading = 'h2'): string =>
+            '<section>' . $renderSeoBlock($block, $heading) . '</section>';
+
+        $html = '<main>';
         if ($heroSlide) {
             $heroContent = '';
             $heroTitle = $this->homeText($heroSlide->title);
@@ -339,6 +779,8 @@ HTML;
             }
         }
 
+        $html .= $renderSeoSection($seoContent['blocks']['presentation'], 'h1');
+
         if ($favoritePosts->isNotEmpty()) {
             $favoriteItems = '';
             foreach ($favoritePosts as $post) {
@@ -360,7 +802,7 @@ HTML;
             ) . '</p></section>';
         }
 
-        $renderProducts = function ($items) use ($frontUrl): string {
+        $renderProducts = function ($items) use ($frontUrl, $seoContent): string {
             if ($items->isEmpty()) {
                 return '';
             }
@@ -377,7 +819,8 @@ HTML;
                     $markup .= '<span>' . $categoryText . '</span> ';
                 }
                 $markup .= $productLink;
-                foreach ([$product->badge, $product->fermete, $product->gamme] as $productLabel) {
+                $displayGamme = $seoContent['range_names'][$product->gamme] ?? $product->gamme;
+                foreach ([$product->badge, $product->fermete, $displayGamme] as $productLabel) {
                     $labelText = $this->homeText($productLabel);
                     if ($labelText !== '') {
                         $markup .= ' <span>' . $labelText . '</span>';
@@ -397,17 +840,19 @@ HTML;
         if ($gammes->isNotEmpty()) {
             $gammeItems = '';
             foreach ($gammes->take(5) as $gamme) {
-                if ($this->homeText($gamme->name) === '') {
+                $sourceName = (string) ($gamme['source_name'] ?? '');
+                $displayName = (string) ($gamme['display_name'] ?? '');
+                if ($this->homeText($displayName) === '') {
                     continue;
                 }
                 $matchingProducts = $apiProducts->filter(
-                    fn (Product $product): bool => ($product->gamme ?: '') === $gamme->name
+                    fn (Product $product): bool => ($product->gamme ?: '') === $sourceName
                 );
                 $matchedProduct = $matchingProducts->count() === 1 ? $matchingProducts->first() : null;
                 $gammeHref = $matchedProduct && $matchedProduct->slug
                     ? $this->homeHref($frontUrl, '/produit/' . $matchedProduct->slug)
-                    : $this->homeHref($frontUrl, '/boutique', ['gamme' => $gamme->name]);
-                $gammeItems .= '<li>' . $this->homeAnchor($gammeHref, $gamme->name) . '</li>';
+                    : $this->homeHref($frontUrl, '/boutique', ['gamme' => $sourceName]);
+                $gammeItems .= '<li>' . $this->homeAnchor($gammeHref, $displayName) . '</li>';
             }
             if ($gammeItems !== '') {
                 $html .= '<section><ul>' . $gammeItems . '</ul></section>';
@@ -433,6 +878,8 @@ HTML;
         if ($trustBadgeItems !== '') {
             $html .= '<section><ul>' . $trustBadgeItems . '</ul></section>';
         }
+
+        $html .= $renderSeoSection($seoContent['blocks']['brand']);
 
         $standardDimensions = $dimensions->where('is_standard', true)->pluck('label')->all();
         $allDimensionLabels = $dimensions->pluck('label')->all();
@@ -497,10 +944,30 @@ HTML;
         }
         $html .= '</section>';
 
+        $html .= $renderSeoSection($seoContent['blocks']['guide']);
+
         $html .= '<section><span>Populaires</span><h2>Best Sellers</h2>'
             . '<p>' . $this->homeAnchor($this->homeHref($frontUrl, '/boutique'), 'Voir tout') . '</p>'
             . $renderProducts($products->take(6))
             . '</section>';
+
+        $html .= $renderSeoSection($seoContent['blocks']['prices']);
+
+        $medicoBlock = $seoContent['blocks']['medico'] ?? null;
+        $medicoFacts = $seoContent['facts']['medico'] ?? null;
+        if (is_array($medicoBlock) && is_array($medicoFacts)) {
+            $medicoProduct = $apiProducts->firstWhere('slug', $medicoFacts['slug'] ?? null);
+            $medicoImage = $medicoProduct?->image;
+            if (is_string($medicoImage) && $medicoImage !== '' && !str_starts_with($medicoImage, 'http')) {
+                $medicoImage = $frontUrl . '/' . ltrim($medicoImage, '/');
+            }
+            $medicoContent = $renderSeoBlock($medicoBlock);
+            $medicoImageMarkup = is_string($medicoImage) && $medicoImage !== ''
+                ? '<img src="' . e($medicoImage) . '" alt="' . e($medicoFacts['image_alt'] ?? '') . '" loading="lazy" decoding="async" />'
+                : '';
+            $html .= '<section><div>' . $medicoImageMarkup . '<div>'
+                . $medicoContent . '</div></div></section>';
+        }
 
         $promoContent = $promoBadge !== '' ? '<span>' . $promoBadge . '</span>' : '';
         if ($promoTitle !== '') {
@@ -519,8 +986,9 @@ HTML;
         }
 
         $reviewAverage = Review::query()->where('is_published', true)->avg('rating');
-        $reviewAverage = $reviewAverage === null ? 5.0 : round((float) $reviewAverage, 1);
-        $reviewRatingText = rtrim(rtrim(number_format($reviewAverage, 1, '.', ''), '0'), '.');
+        $reviewRatingText = $reviewAverage === null
+            ? null
+            : rtrim(rtrim(number_format(round((float) $reviewAverage, 1), 1, '.', ''), '0'), '.');
         $reviews = Review::query()
             ->where('is_published', true)
             ->latest()
@@ -530,7 +998,7 @@ HTML;
         $reviewItems = '';
         foreach ($reviews as $review) {
             $reviewMessage = $this->homeText($review->message);
-            $reviewName = $this->homeText($review->name ?: 'Utilisateur');
+            $reviewName = $this->homeText($review->name);
             $reviewCity = $this->homeText($review->city);
             $reviewItems .= '<li>';
             if ($reviewMessage !== '') {
@@ -544,12 +1012,14 @@ HTML;
             }
             $reviewItems .= '</li>';
         }
-        $html .= '<section><span>Témoignages</span><h2>Ce que disent nos clients</h2>'
-            . '<p>' . $reviewRatingText . '/5</p>';
+        $html .= '<section><span>Témoignages</span><h2>Ce que disent nos clients</h2>';
+        if ($reviewRatingText !== null) {
+            $html .= '<p>' . $reviewRatingText . '/5</p>';
+        }
         if ($reviewItems !== '') {
             $html .= '<ul>' . $reviewItems . '</ul>';
         } else {
-            $html .= '<p>Aucun article pour le moment.</p>';
+            $html .= '<p>Aucun avis pour le moment.</p>';
         }
         $html .= '</section>';
 
@@ -589,6 +1059,21 @@ HTML;
         $html .= '<section><h2>Restez informé de nos offres</h2>'
             . '<p>Inscrivez-vous à notre newsletter et recevez nos meilleures promotions.</p></section>';
 
+        $html .= $renderSeoSection($seoContent['blocks']['showrooms']);
+        $faqItems = '';
+        foreach ($seoContent['faq'] as $item) {
+            $question = $this->homeText($item['question'] ?? '');
+            $answer = $this->homeRichText($item['answer'] ?? '');
+            if ($question === '' || $answer === '') {
+                continue;
+            }
+            $faqItems .= '<details><summary><h3>' . $question . '</h3></summary>' . $answer . '</details>';
+        }
+        $faqTitle = $this->homeText($seoContent['blocks']['faq_title'] ?? '');
+        if ($faqTitle !== '' && $faqItems !== '') {
+            $html .= '<section><h2>' . $faqTitle . '</h2>' . $faqItems . '</section>';
+        }
+
         return $html . '</main>';
     }
 
@@ -600,6 +1085,32 @@ HTML;
 
         $text = (string) $value;
         return trim($text) === '' ? '' : e($text);
+    }
+
+    private function homeRichText(mixed $value): string
+    {
+        if (!is_scalar($value)) {
+            return '';
+        }
+
+        $text = (string) $value;
+        if (trim($text) === '') {
+            return '';
+        }
+        if (!preg_match('/<\/?[a-z][^>]*>/i', $text)) {
+            return '<p>' . e($text) . '</p>';
+        }
+
+        return app(\App\Services\HomeSeoContentValidator::class)->sanitizeForDisplay($text);
+    }
+
+    private function homePlainText(mixed $value): string
+    {
+        if (!is_scalar($value)) {
+            return '';
+        }
+
+        return trim(html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     private function homeAnchor(?string $href, mixed $text): string

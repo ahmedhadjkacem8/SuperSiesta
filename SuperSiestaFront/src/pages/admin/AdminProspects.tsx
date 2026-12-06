@@ -64,7 +64,7 @@ export default function AdminProspects() {
         if (silent && newData.length > prev.length) {
           const latest = newData[0];
           if (prev.length > 0 && latest.id !== prev[0].id) {
-            toast.success(`Nouveau prospect : ${latest.full_name || 'Anonyme'}`, {
+            toast.success(latest.full_name ? `Nouveau prospect : ${latest.full_name}` : "Nouveau prospect", {
               description: `Panier de ${formatPrice(latest.total)}`,
               icon: <Package className="w-4 h-4" />,
             });
@@ -279,7 +279,7 @@ export default function AdminProspects() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <p className="font-bold text-sm">{p.full_name || "Anonyme"}</p>
+                      {p.full_name && <p className="font-bold text-sm">{p.full_name}</p>}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-1">
@@ -287,7 +287,7 @@ export default function AdminProspects() {
                         {p.email && <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mail className="w-3.5 h-3.5 shrink-0" /> {p.email}</div>}
                       </div>
                     </TableCell>
-                    <TableCell className="text-xs font-medium">{p.city || "—"}</TableCell>
+                    <TableCell className="text-xs font-medium">{p.city}</TableCell>
                     <TableCell className="font-black text-sm text-right text-primary">
                       {formatPrice(p.total)}
                     </TableCell>
@@ -362,11 +362,11 @@ export default function AdminProspects() {
                 <div className="space-y-4">
                   <div>
                     <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-1">Informations Client</p>
-                    <p className="font-bold text-lg">{selectedProspect.full_name || "Nom non renseigné"}</p>
+                    {selectedProspect.full_name && <p className="font-bold text-lg">{selectedProspect.full_name}</p>}
                     <div className="mt-2 space-y-1">
-                      <p className="text-sm flex items-center gap-2 text-muted-foreground"><Phone className="w-3.5 h-3.5" /> {selectedProspect.phone || "—"}</p>
+                      {selectedProspect.phone && <p className="text-sm flex items-center gap-2 text-muted-foreground"><Phone className="w-3.5 h-3.5" /> {selectedProspect.phone}</p>}
                       {selectedProspect.phone2 && <p className="text-sm flex items-center gap-2 text-muted-foreground ml-5">{selectedProspect.phone2}</p>}
-                      <p className="text-sm flex items-center gap-2 text-muted-foreground"><Mail className="w-3.5 h-3.5" /> {selectedProspect.email || "—"}</p>
+                      {selectedProspect.email && <p className="text-sm flex items-center gap-2 text-muted-foreground"><Mail className="w-3.5 h-3.5" /> {selectedProspect.email}</p>}
                     </div>
                   </div>
                   

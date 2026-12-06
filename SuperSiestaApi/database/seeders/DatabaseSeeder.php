@@ -23,6 +23,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call(HomeSeoContentSeeder::class);
+
         // Create admin user
         $admin = User::factory()->create([
             'name' => 'Admin',

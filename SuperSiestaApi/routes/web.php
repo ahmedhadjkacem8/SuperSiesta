@@ -2,11 +2,15 @@
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Http\Request;
+use App\Models\BlogPost;
 use App\Models\Categorie;
+use App\Models\Gamme;
+use App\Models\Product;
 use App\Models\SeoMeta;
 use App\Http\Controllers\SeoRenderController;
-use Illuminate\Support\Str;
+use App\Support\Slug;
 
 Route::get('/', [SeoRenderController::class, 'render'])->name('seo.home');
 
@@ -14,10 +18,11 @@ Route::get('/', [SeoRenderController::class, 'render'])->name('seo.home');
  * Serve robots.txt dynamically with Access-Control-Allow-Origin header
  * to allow frontend dashboard to fetch it without CORS issues.
  */
-Route::get('/robots.txt', function () {
+Route::get('/robots.txt', function (Request $request) {
     $path = public_path('robots.txt');
     // If a custom robots file is stored in public, use it. Otherwise serve standard fallback.
-    $content = file_exists($path) ? file_get_contents($path) : "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/*\n\nSitemap: " . rtrim(env('FRONTEND_URL', 'http://localhost'), '/') . "/sitemap.xml";
+    $frontUrl = rtrim(env('FRONTEND_URL') ?: $request->getSchemeAndHttpHost(), '/');
+    $content = file_exists($path) ? file_get_contents($path) : "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/*\n\nSitemap: {$frontUrl}/sitemap.xml";
     
     return Response::make($content, 200, [
         'Content-Type' => 'text/plain; charset=UTF-8',
@@ -28,24 +33,27 @@ Route::get('/robots.txt', function () {
 
 /**
  * Serve sitemap.xml dynamically with Access-Control-Allow-Origin header.
- * Builds the sitemap dynamically from active SeoMeta records.
+ * Builds the sitemap from indexable SeoMeta records and public-page fallbacks.
  */
 Route::get('/sitemap.xml', function (Request $request) {
-    $entries = SeoMeta::active()->get();
+    $allEntries = SeoMeta::query()->get();
+    $entries = $allEntries->filter(
+        static fn (SeoMeta $entry): bool => $entry->is_active
+            && !preg_match('/\bnoindex\b/i', (string) $entry->meta_robots)
+    )->values();
+    $isRouteSlug = static fn (string $slug): bool => Slug::isValid($slug);
     $frontUrl = rtrim(env('FRONTEND_URL', $request->getSchemeAndHttpHost()), '/');
 
     $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
 
-    // Check if a custom home page entry exists in DB
-    $hasHomeEntry = false;
-
-    foreach ($entries as $entry) {
-        if ($entry->page_identifier === 'home') {
-            $hasHomeEntry = true;
-            break;
-        }
-    }
+    // Defaults are only added when no SeoMeta record exists at all.
+    $hasHomeEntry = $allEntries->contains(
+        static fn (SeoMeta $entry): bool => $entry->page_identifier === 'home'
+    );
+    $hasShowroomsEntry = $allEntries->contains(
+        static fn (SeoMeta $entry): bool => $entry->page_identifier === 'showrooms'
+    );
 
     // Add default home page only if no custom "home" entry is configured in DB
     if (!$hasHomeEntry) {
@@ -56,13 +64,48 @@ Route::get('/sitemap.xml', function (Request $request) {
         $xml .= "  </url>\n";
     }
 
-    $categorySlugs = null;
+    if (!$hasShowroomsEntry) {
+        $xml .= "  <url>\n";
+        $xml .= "    <loc>{$frontUrl}/showrooms</loc>\n";
+        $xml .= "    <priority>0.8</priority>\n";
+        $xml .= "    <changefreq>weekly</changefreq>\n";
+        $xml .= "  </url>\n";
+    }
+
+    $defaultStaticPages = [
+        'boutique' => ['priority' => '0.9', 'changefreq' => 'daily'],
+        'blog' => ['priority' => '0.8', 'changefreq' => 'weekly'],
+        'a-propos' => ['priority' => '0.5', 'changefreq' => 'monthly'],
+        'contact' => ['priority' => '0.6', 'changefreq' => 'monthly'],
+    ];
+    foreach ($defaultStaticPages as $pageIdentifier => $settings) {
+        if ($allEntries->contains(
+            static fn (SeoMeta $entry): bool => $entry->page_identifier === $pageIdentifier
+        )) {
+            continue;
+        }
+
+        $loc = htmlspecialchars("{$frontUrl}/{$pageIdentifier}", ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $xml .= "  <url>\n";
+        $xml .= "    <loc>{$loc}</loc>\n";
+        $xml .= "    <priority>{$settings['priority']}</priority>\n";
+        $xml .= "    <changefreq>{$settings['changefreq']}</changefreq>\n";
+        $xml .= "  </url>\n";
+    }
+
+    $categoriesBySlug = null;
 
     foreach ($entries as $entry) {
         if ($entry->page_identifier === 'global') {
             continue;
         }
         if ($entry->page_identifier === 'faq') {
+            continue;
+        }
+        if (str_starts_with($entry->page_identifier, 'product_')) {
+            continue;
+        }
+        if (str_starts_with($entry->page_identifier, 'gamme_')) {
             continue;
         }
         // Skip individual showroom entries — they all map to /showrooms
@@ -74,45 +117,122 @@ Route::get('/sitemap.xml', function (Request $request) {
 
         $path = $entry->page_identifier;
         $query = [];
+        $entityUpdatedAt = null;
         if ($path === 'home') {
             $path = '';
-        } elseif (str_starts_with($path, 'product_')) {
-            $path = 'produit/' . substr($path, 8);
         } elseif (str_starts_with($path, 'categorie_')) {
             $categorySlug = substr($path, 10);
-            if ($categorySlugs === null) {
-                $categorySlugs = Categorie::query()
-                    ->get(['id', 'label'])
-                    ->map(fn (Categorie $category): string => Str::slug($category->label ?: (string) $category->id))
-                    ->filter(fn (string $slug): bool => $slug !== '')
-                    ->all();
+            if ($categoriesBySlug === null) {
+                $categoryColumns = ['id', 'label', 'updated_at'];
+                if (Schema::hasColumn('categories', 'slug')) {
+                    $categoryColumns[] = 'slug';
+                }
+
+                $categoriesBySlug = Categorie::query()
+                    ->get($categoryColumns)
+                    ->keyBy(static fn (Categorie $category): string =>
+                        (string) ($category->slug ?: Slug::make($category->label ?: (string) $category->id))
+                    );
             }
-            if ($categorySlug === '' || !in_array($categorySlug, $categorySlugs, true)) {
+            $category = $categoriesBySlug->get($categorySlug);
+            if (!$isRouteSlug($categorySlug) || !$category) {
                 continue;
             }
+            $entityUpdatedAt = $category->updated_at;
             $path = 'boutique';
             $query = ['categorie' => $categorySlug];
         } elseif (str_starts_with($path, 'showroom_')) {
             $path = 'showrooms';
         } elseif (str_starts_with($path, 'blog_')) {
-            $path = 'blog/' . substr($path, 5);
+            $postSlug = substr($path, 5);
+            $post = $isRouteSlug($postSlug)
+                ? BlogPost::published()->where('slug', $postSlug)->first(['slug', 'updated_at'])
+                : null;
+            if (!$post) {
+                continue;
+            }
+            $entityUpdatedAt = $post->updated_at;
+            $path = 'blog/' . $postSlug;
+        } elseif (!in_array($path, ['home', 'boutique', 'blog', 'a-propos', 'contact', 'showrooms'], true)) {
+            continue;
         }
 
-        $priority = $entry->priority ?? '0.8';
+        $priority = $entry->page_identifier === 'home' ? '1.0' : ($entry->priority ?? '0.8');
         $changefreq = $entry->changefreq ?? 'weekly';
-        $encodedPath = implode('/', array_map('rawurlencode', explode('/', ltrim($path, '/'))));
-        $loc = $frontUrl . '/' . $encodedPath;
+        $loc = $frontUrl . '/' . ltrim($path, '/');
         if ($query !== []) {
             $loc .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         }
 
         $xml .= "  <url>\n";
         $xml .= "    <loc>" . htmlspecialchars($loc, ENT_XML1 | ENT_QUOTES, 'UTF-8') . "</loc>\n";
-        if ($entry->updated_at) {
-            $xml .= "    <lastmod>" . e($entry->updated_at->toAtomString()) . "</lastmod>\n";
+        $lastmod = $entityUpdatedAt ?? $entry->updated_at;
+        if ($lastmod) {
+            $xml .= "    <lastmod>" . e($lastmod->toAtomString()) . "</lastmod>\n";
         }
         $xml .= "    <priority>{$priority}</priority>\n";
         $xml .= "    <changefreq>{$changefreq}</changefreq>\n";
+        $xml .= "  </url>\n";
+    }
+
+    foreach (Product::query()->get(['slug', 'updated_at']) as $product) {
+        $productSlug = Slug::normalizeExisting((string) $product->slug);
+        if (!$isRouteSlug($productSlug)) {
+            continue;
+        }
+
+        $productSeoMeta = $allEntries->firstWhere('page_identifier', 'product_' . $productSlug)
+            ?? $allEntries->firstWhere('page_identifier', 'product_' . $product->slug);
+        if ($productSeoMeta && (
+            !$productSeoMeta->is_active
+            || preg_match('/\bnoindex\b/i', (string) $productSeoMeta->meta_robots)
+        )) {
+            continue;
+        }
+
+        $loc = htmlspecialchars(
+            $frontUrl . '/produit/' . $productSlug,
+            ENT_XML1 | ENT_QUOTES,
+            'UTF-8'
+        );
+        $xml .= "  <url>\n";
+        $xml .= "    <loc>{$loc}</loc>\n";
+        if ($product->updated_at) {
+            $xml .= "    <lastmod>" . e($product->updated_at->toAtomString()) . "</lastmod>\n";
+        }
+        $xml .= '    <priority>' . ($productSeoMeta->priority ?? '0.5') . "</priority>\n";
+        $xml .= '    <changefreq>' . ($productSeoMeta->changefreq ?? 'weekly') . "</changefreq>\n";
+        $xml .= "  </url>\n";
+    }
+
+    foreach (Gamme::query()->get(['slug', 'name', 'updated_at']) as $gamme) {
+        if (!is_string($gamme->slug)) {
+            continue;
+        }
+
+        $gammeSlug = Slug::normalizeExisting($gamme->slug, $gamme->name);
+        if (!$isRouteSlug($gammeSlug)) {
+            continue;
+        }
+
+        $gammeSeoMeta = $allEntries->firstWhere('page_identifier', 'gamme_' . $gammeSlug)
+            ?? $allEntries->firstWhere('page_identifier', 'gamme_' . $gamme->slug);
+        if ($gammeSeoMeta && (!$gammeSeoMeta->is_active || preg_match('/\bnoindex\b/i', (string) $gammeSeoMeta->meta_robots))) {
+            continue;
+        }
+
+        $loc = htmlspecialchars(
+            $frontUrl . '/gamme/' . $gammeSlug,
+            ENT_XML1 | ENT_QUOTES,
+            'UTF-8'
+        );
+        $xml .= "  <url>\n";
+        $xml .= "    <loc>{$loc}</loc>\n";
+        if ($gamme->updated_at) {
+            $xml .= "    <lastmod>" . e($gamme->updated_at->toAtomString()) . "</lastmod>\n";
+        }
+        $xml .= "    <priority>0.8</priority>\n";
+        $xml .= "    <changefreq>weekly</changefreq>\n";
         $xml .= "  </url>\n";
     }
 
@@ -136,3 +256,4 @@ Route::get('/blog',      [SeoRenderController::class, 'render'])->name('seo.blog
 Route::get('/produit/{slug}',  [SeoRenderController::class, 'render'])->name('seo.produit');
 Route::get('/boutique/{slug}', [SeoRenderController::class, 'render'])->name('seo.categorie');
 Route::get('/blog/{slug}',     [SeoRenderController::class, 'render'])->name('seo.blog');
+Route::get('/gamme/{slug}',    [SeoRenderController::class, 'render'])->name('seo.gamme');

@@ -43,6 +43,7 @@ interface PromoCard {
 interface Categorie {
   id: string;
   label: string;
+  slug: string;
   image: string | null;
   description: string | null;
   color: string | null;
@@ -169,12 +170,7 @@ export default function AdminSettings() {
   });
   const [specialDimensionNotices, setSpecialDimensionNotices] = useState(emptySpecialDimensionNotices);
 
-  const [trustBadges, setTrustBadges] = useState([
-    { icon: "Truck", title: "Livraison gratuite", sub: "Partout en Tunisie" },
-    { icon: "CreditCard", title: "Paiement à la livraison", sub: "Sans frais cachés" },
-    { icon: "ShieldCheck", title: "Garantie 10 ans", sub: "Sur tous nos matelas" },
-    { icon: "Clock", title: "Service client 24/7", sub: "+216 71 000 000" },
-  ]);
+  const [trustBadges, setTrustBadges] = useState<{ icon: string; title: string; sub: string }[]>([]);
 
   const [promoCards, setPromoCards] = useState<PromoCard[]>([]);
   const [promoOpen, setPromoOpen] = useState(false);
@@ -214,7 +210,7 @@ export default function AdminSettings() {
     { label: "Mon Panier / Commander", value: "/commander" },
   ];
 
-  const catLinks = (categories || []).map(c => ({ label: `Collection: ${c.label}`, value: `/boutique?categorie=${c.label}` }));
+  const catLinks = (categories || []).map(c => ({ label: `Collection: ${c.label}`, value: `/boutique?categorie=${c.slug}` }));
   const gammeLinks = (gammesData || []).map(g => ({ label: `Gamme: ${g.name}`, value: `/gamme/${g.slug}` }));
   const productLinks = (products || []).map(p => ({ label: `Produit: ${p.name}`, value: `/produit/${(p as any).slug || p.id}` }));
   const blogLinks = (postsData || []).map(p => ({ label: `Article: ${p.title}`, value: `/blog/${p.slug}` }));
@@ -263,7 +259,7 @@ export default function AdminSettings() {
           contact_email: data.contact_email || "",
           contact_address: data.contact_address || "",
           contact_hours: data.contact_hours || "",
-          top_banner_text: data.top_banner_text || "🚚 Livraison gratuite partout en Tunisie | 📞 71 000 000 | Paiement à la livraison",
+          top_banner_text: data.top_banner_text || "🚚 Livraison gratuite partout en Tunisie | 📞 99 015 100 | Paiement à la livraison",
           footer_description: data.footer_description || "Matelas N°1 en Tunisie depuis 1993. Qualité, confort et hygiène pour votre sommeil."
         }));
         setSpecialDimensionNotices(Object.fromEntries(
@@ -1227,7 +1223,7 @@ export default function AdminSettings() {
                       {freeGifts.map((gift) => (
                         <TableRow key={gift.id}>
                           <TableCell className="font-medium">{gift.titre}</TableCell>
-                          <TableCell className="text-sm text-muted-foreground">{gift.description || "-"}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{gift.description}</TableCell>
                           <TableCell>
                             <span className="bg-primary/10 text-primary px-2 py-1 rounded-full text-sm font-bold">{gift.poids}g</span>
                           </TableCell>

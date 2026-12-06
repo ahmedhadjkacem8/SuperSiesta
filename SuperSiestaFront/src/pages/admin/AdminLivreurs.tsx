@@ -121,8 +121,8 @@ export default function AdminLivreurs() {
             {livreurs.map((l) => (
               <TableRow key={l.id}>
                 <TableCell className="font-medium">{l.name}</TableCell>
-                <TableCell>{l.phone || "-"}</TableCell>
-                <TableCell>{l.vehicle || "-"}</TableCell>
+                <TableCell>{l.phone}</TableCell>
+                <TableCell>{l.vehicle}</TableCell>
                 <TableCell>
                   {l.is_active ? <span className="text-green-600 bg-green-100 px-2 py-1 rounded text-xs font-bold">Actif</span> : <span className="text-red-600 bg-red-100 px-2 py-1 rounded text-xs font-bold">Inactif</span>}
                 </TableCell>

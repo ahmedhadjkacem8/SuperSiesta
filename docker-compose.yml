@@ -37,7 +37,7 @@ services:
     container_name: supersiesta_api_queue
     restart: unless-stopped
     environment:
-      - CONTAINER_ROLE=queue
+      CONTAINER_ROLE: queue
     env_file: ./SuperSiestaApi/.env.docker
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -547,9 +547,9 @@ export default function AdminBonLivraison() {
               return (
                 <TableRow key={n.id}>
                   <TableCell className="font-mono text-sm">{n.delivery_number}</TableCell>
-                  <TableCell className="font-mono text-sm">{n.order?.order_number || "—"}</TableCell>
+                  <TableCell className="font-mono text-sm">{n.order?.order_number}</TableCell>
                   <TableCell><p className="font-medium text-sm">{n.full_name}</p></TableCell>
-                  <TableCell className="text-sm">{n.delivery_city || "—"}</TableCell>
+                  <TableCell className="text-sm">{n.delivery_city}</TableCell>
                   <TableCell>
                     <button
                       onClick={() => {
@@ -623,12 +623,12 @@ export default function AdminBonLivraison() {
                 <div>
                   <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider mb-1">Client & Expédition</p>
                   <p className="font-black text-base">{detail.full_name}</p>
-                  <p className="text-muted-foreground">{detail.phone || "—"}</p>
+                  {detail.phone && <p className="text-muted-foreground">{detail.phone}</p>}
                 </div>
                 <div>
                   <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider mb-1">Destinations</p>
-                  <p className="font-medium">{detail.delivery_address || "—"}</p>
-                  <p className="font-bold text-primary">{detail.delivery_city || "—"}</p>
+                  {detail.delivery_address && <p className="font-medium">{detail.delivery_address}</p>}
+                  {detail.delivery_city && <p className="font-bold text-primary">{detail.delivery_city}</p>}
                 </div>
                 {detail.order && (
                   <div className="col-span-2 pt-2 border-t border-border/40 flex justify-between items-center">
@@ -882,7 +882,7 @@ export default function AdminBonLivraison() {
                           <td>{detail.delivery_number}</td>
                           <td>{new Date(detail.created_at).toLocaleDateString("fr-FR")}</td>
                           <td>#{detail.client_id?.substring(0, 4) || "1000"}</td>
-                          <td>{detail.order?.order_number || "—"}</td>
+                          <td>{detail.order?.order_number}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -922,10 +922,10 @@ export default function AdminBonLivraison() {
                                 </div>
                               </td>
                               <td style={{ textAlign: 'center', fontWeight: '700', fontSize: '14px' }}>
-                                {it.unit_price ? `${Number(it.unit_price).toFixed(3)} x ${it.delivered_quantity}` : "—"}
+                                {it.unit_price !== null && it.unit_price !== undefined ? `${Number(it.unit_price).toFixed(3)} x ${it.delivered_quantity}` : null}
                               </td>
                               <td style={{ textAlign: 'right', fontWeight: '800', fontSize: '16px' }}>
-                                {it.unit_price ? (Number(it.unit_price) * it.delivered_quantity).toFixed(3) : "—"}
+                                {it.unit_price !== null && it.unit_price !== undefined ? (Number(it.unit_price) * it.delivered_quantity).toFixed(3) : null}
                               </td>
                             </tr>
                             {(() => {

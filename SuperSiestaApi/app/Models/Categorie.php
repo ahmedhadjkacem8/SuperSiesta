@@ -11,7 +11,7 @@ class Categorie extends Model
 {
     use HasUuids, HasImageUpload;
 
-    protected $fillable = ['label', 'image', 'description', 'color', 'text_color', 'sort_order'];
+    protected $fillable = ['label', 'slug', 'image', 'description', 'color', 'text_color', 'sort_order'];
 
     protected $casts = [
         'sort_order' => 'integer',

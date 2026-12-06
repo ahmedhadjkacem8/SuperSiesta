@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\BlogPost;
 use App\Services\SeoJsonLdGenerator;
+use App\Services\SlugRedirectService;
 
 /**
  * BlogPostObserver
@@ -18,7 +19,10 @@ use App\Services\SeoJsonLdGenerator;
  */
 class BlogPostObserver
 {
-    public function __construct(protected SeoJsonLdGenerator $generator) {}
+    public function __construct(
+        protected SeoJsonLdGenerator $generator,
+        protected SlugRedirectService $slugRedirects
+    ) {}
 
     public function created(BlogPost $post): void
     {
@@ -29,6 +33,12 @@ class BlogPostObserver
 
     public function updated(BlogPost $post): void
     {
+        $oldSlug = (string) $post->getRawOriginal('slug');
+        if ($oldSlug !== '' && $oldSlug !== (string) $post->slug) {
+            $this->slugRedirects->renameSeoMetaIdentifier('article', $oldSlug, (string) $post->slug);
+            $this->slugRedirects->remember('article', (string) $post->id, $oldSlug, (string) $post->slug);
+        }
+
         if ($post->published) {
             $this->sync($post);
         } else {

@@ -185,9 +185,7 @@ export default function AdminAPropos() {
                     </span>
                   )}
                 </div>
-                <h3 className="font-bold truncate mt-1">
-                  {section.title || <span className="text-muted-foreground italic">Sans titre</span>}
-                </h3>
+                {section.title && <h3 className="font-bold truncate mt-1">{section.title}</h3>}
               </div>
 
               <div className="flex gap-2">

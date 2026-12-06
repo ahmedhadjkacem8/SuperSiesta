@@ -109,6 +109,48 @@
 .animate-float {
   animation: float 2s ease-in-out infinite;
 }
+
+.home-seo-faq-marker {
+  position: relative;
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+}
+
+.home-seo-faq-marker::before,
+.home-seo-faq-marker::after {
+  position: absolute;
+  display: block;
+  content: "";
+  background-color: currentColor;
+  transition: transform 180ms ease;
+}
+
+.home-seo-faq-marker::before {
+  top: 0.4375rem;
+  left: 0.0625rem;
+  width: 0.875rem;
+  height: 0.125rem;
+}
+
+.home-seo-faq-marker::after {
+  top: 0.0625rem;
+  left: 0.4375rem;
+  width: 0.125rem;
+  height: 0.875rem;
+}
+
+.home-seo-faq-section details[open] .home-seo-faq-marker::after {
+  transform: scaleY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-seo-faq-marker::before,
+  .home-seo-faq-marker::after {
+    transition: none;
+  }
+}
+
 @layer utilities {
   .text-brand-green {
     color: hsl(var(--brand-green));

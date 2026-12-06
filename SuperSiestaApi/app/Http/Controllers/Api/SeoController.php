@@ -196,13 +196,14 @@ class SeoController extends Controller
     }
 
     /**
-     * Trigger a full (or partial) re-sync of auto-managed JSON-LD entries.
+     * Backfill missing auto-generated SEO fields without overwriting existing values.
      * Runs the seo:sync-all Artisan command synchronously.
      * Restrict to a type via the optional 'type' body param.
+     * The legacy 'force' option does not overwrite existing SEO values.
      */
     public function resync(Request $request): JsonResponse
     {
-        $type  = $request->input('type'); // products | categories | showrooms | blog
+        $type  = $request->input('type'); // products | categories | gammes | showrooms | blog
         $force = (bool) $request->input('force', false);
 
         try {
@@ -329,7 +330,10 @@ class SeoController extends Controller
         }
 
         if (!$seo) {
-            return response()->json(null, 404);
+            return response()->json([
+                'og_image' => null,
+                'json_ld_data' => null,
+            ]);
         }
 
         return response()->json($seo->getResolvedMeta());

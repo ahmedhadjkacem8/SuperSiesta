@@ -11,6 +11,8 @@ import {
 import AdminLayout from "@/components/admin/AdminLayout";
 import SeoImageUploader from "@/components/admin/SeoImageUploader";
 
+const AdminHomeSeo = React.lazy(() => import("./AdminHomeSeo"));
+
 const API_ROOT = (import.meta.env.VITE_API_ROOT || (import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, "") : "")).replace(/\/+$/, "");
 
 const getPagePath = (identifier: string): string => {
@@ -288,7 +290,9 @@ const ScoreSparkline = ({ history }: { history: ScoreHistoryEntry[] }) => {
 // MAIN COMPONENT
 // ══════════════════════════════════════════════════════════════
 const SeoPanel = () => {
-  const [subTab, setSubTab] = useState<"list" | "stats" | "sitemap">("list");
+  const [subTab, setSubTab] = useState<"list" | "stats" | "sitemap" | "home">(
+    () => new URLSearchParams(window.location.search).get("tab") === "home" ? "home" : "list"
+  );
   const [entries, setEntries] = useState<SeoEntry[]>([]);
   const [stats, setStats] = useState<SeoStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -546,6 +550,7 @@ const SeoPanel = () => {
     { id: "list" as const, label: "Pages & Meta", icon: FileText },
     { id: "stats" as const, label: "Analyse & Scores", icon: BarChart3 },
     { id: "sitemap" as const, label: "Sitemap & Robots", icon: Globe },
+    { id: "home" as const, label: "SEO Accueil", icon: Search },
   ];
 
   if (loading) {
@@ -1095,7 +1100,7 @@ const SeoPanel = () => {
 
   return (
     <AdminLayout>
-    <h1 className="text-2xl font-black mb-6">SEO</h1>
+    {subTab !== "home" && <h1 className="text-2xl font-black mb-6">SEO</h1>}
     <div className="space-y-6">
       {/* Sub-tabs */}
       <div className="flex gap-1 bg-muted/50 rounded-lg p-1">
@@ -1108,6 +1113,12 @@ const SeoPanel = () => {
           </button>
         ))}
       </div>
+
+      {subTab === "home" && (
+        <React.Suspense fallback={<div className="flex min-h-64 items-center justify-center" aria-busy="true"><RefreshCw className="h-6 w-6 animate-spin" aria-hidden="true" /></div>}>
+          <AdminHomeSeo embedded />
+        </React.Suspense>
+      )}
 
       {/* ═══ LIST TAB ═══ */}
       {subTab === "list" && (
@@ -1202,7 +1213,7 @@ const SeoPanel = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <p className="text-sm text-foreground truncate max-w-[200px]">{entry.meta_title || "—"}</p>
+                        <p className="text-sm text-foreground truncate max-w-[200px]">{entry.meta_title}</p>
                         <p className="text-xs text-muted-foreground truncate max-w-[200px]">{entry.meta_description || "Pas de description"}</p>
                         {/* Show high-priority recommendation count if any */}
                         {(entry.recommendations ?? []).filter(r => r.priority === "high").length > 0 && (

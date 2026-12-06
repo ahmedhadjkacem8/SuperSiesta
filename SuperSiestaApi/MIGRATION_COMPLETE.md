@@ -384,7 +384,7 @@ curl -X POST http://localhost:8000/api/orders \
   -H "Content-Type: application/json" \
   -d '{
     "full_name": "John Doe",
-    "phone": "+216 71 000 000",
+    "phone": "+216 99 015 100",
     "address": "Tunis",
     "city": "Tunis",
     "items": [...]

@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\Showroom;
 use App\Services\SeoJsonLdGenerator;
+use App\Support\Slug;
 
 /**
  * ShowroomObserver
@@ -45,7 +46,7 @@ class ShowroomObserver
 
     protected function pageId(Showroom $showroom): string
     {
-        $slug = \Illuminate\Support\Str::slug($showroom->name ?? (string) $showroom->id);
+        $slug = Slug::make($showroom->name ?? (string) $showroom->id);
         return "showroom_{$slug}";
     }
 }

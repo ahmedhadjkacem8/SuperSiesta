@@ -238,7 +238,7 @@ class OrderController extends BaseController
                 || strlen($candidateSourceUrl) > 1000
                 || !filter_var($candidateSourceUrl, FILTER_VALIDATE_URL)
             ) {
-                $candidateSourceUrl = config('app.url', 'http://localhost');
+                $candidateSourceUrl = null;
             }
             $metaEventSourceUrl = $candidateSourceUrl;
         }

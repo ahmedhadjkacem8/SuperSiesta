@@ -1,6 +1,7 @@
 // SuperSiestaFront/src/components/OptimizedImage.tsx
 import { useState, useEffect } from 'react'
 import { getImageUrl } from '@/utils/imageUtils'
+import MissingImage from '@/components/MissingImage'
 
 interface OptimizedImageProps {
   src: string | null | undefined
@@ -8,7 +9,6 @@ interface OptimizedImageProps {
   className?: string
   containerClass?: string
   sizes?: string // CSS media queries for responsive sizing
-  fallback?: string
   priority?: boolean // Load immediately instead of lazy
   onLoad?: () => void
   onError?: () => void
@@ -28,28 +28,30 @@ export default function OptimizedImage({
   className = 'w-full h-auto',
   containerClass = '',
   sizes = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw',
-  fallback = '/images/placeholder.png',
   priority = false,
   onLoad,
   onError,
 }: OptimizedImageProps) {
   const [imageSrc, setImageSrc] = useState<string>('')
   const [isLoaded, setIsLoaded] = useState(false)
+  const [hasError, setHasError] = useState(false)
 
   useEffect(() => {
+    setIsLoaded(false)
+    setHasError(false)
     if (!src) {
-      setImageSrc(fallback)
+      setImageSrc('')
       return
     }
 
     const fullUrl = getImageUrl(src)
     setImageSrc(fullUrl)
-  }, [src, fallback])
+  }, [src])
 
-  if (!imageSrc) {
+  if (!imageSrc || hasError) {
     return (
       <div className={containerClass}>
-        <div className={`${className} bg-gray-200 animate-pulse`} />
+        <MissingImage className={className} label={alt || undefined} />
       </div>
     )
   }
@@ -90,7 +92,7 @@ export default function OptimizedImage({
             onLoad?.()
           }}
           onError={() => {
-            setImageSrc(fallback)
+            setHasError(true)
             onError?.()
           }}
         />

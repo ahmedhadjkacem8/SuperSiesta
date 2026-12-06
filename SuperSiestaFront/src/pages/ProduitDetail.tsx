@@ -19,6 +19,7 @@ import { api } from "@/lib/apiClient";
 import { Star, Shield, Truck, CreditCard, ChevronLeft, ChevronRight, Plus, Minus, Check, Loader2, Play, Gift, Phone } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import ResponsiveImage from "@/components/ResponsiveImage";
+import ImageWithEmptyState from "@/components/ImageWithEmptyState";
 import { getImageUrl } from "@/utils/imageUtils";
 import { trackViewContent, trackAddToCart } from "@/services/metaPixel";
 import { trackGAContactClick, trackGAViewItem } from "@/services/analytics";
@@ -50,7 +51,7 @@ function LazyGammeModel({
   return (
     <div ref={ref} className="bg-white border border-border rounded-2xl shadow-lg overflow-hidden h-80 flex items-center justify-center">
       {!isLoaded || hasError ? (
-        <img src={poster || "/images/tendresse.jpg"} alt="" width={800} height={600} className="h-full w-full object-contain" />
+        <ImageWithEmptyState src={poster} alt={alt} width={800} height={600} className="h-full w-full object-contain" />
       ) : (
         <model-viewer
           src={src}
@@ -631,22 +632,32 @@ export default function ProduitDetail() {
                 {t.product.supportsUpTo} <span className="text-red-600">{product.grammage} kg</span> {t.product.kgPerPerson}
               </p>
             )}
-            <div className="flex items-center gap-2 mt-2">
-              <div className="flex items-center gap-0.5">
-                {(() => {
-                  const avg = averageRating ?? (reviews.length > 0 ? (reviews.reduce((s, r) => s + (r.rating || 0), 0) / reviews.length) : 0)
-                  const rounded = Math.round((avg || 0) * 2) / 2
-                  return [1, 2, 3, 4, 5].map((i) => (
-                    <Star key={i} className={`w-4 h-4 ${i <= Math.ceil(rounded) ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'}`} />
-                  ))
-                })()}
-              </div>
-              {user ? (
-                <span className="text-sm text-muted-foreground">({reviews.length} {t.product.reviews})</span>
-              ) : (
-                <span className="text-sm text-muted-foreground">{t.product.reviewsLabel}</span>
-              )}
-            </div>
+            {(() => {
+              const ratings = reviews
+                .map((review) => review.rating)
+                .filter((rating) => rating !== null && rating !== undefined && rating !== "")
+                .map(Number)
+                .filter((rating) => Number.isFinite(rating));
+              const avg = averageRating ?? (ratings.length > 0
+                ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length
+                : null);
+              if (avg === null) return null;
+              const rounded = Math.round(avg * 2) / 2;
+              return (
+                <div className="flex items-center gap-2 mt-2">
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <Star key={i} className={`w-4 h-4 ${i <= Math.ceil(rounded) ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'}`} />
+                    ))}
+                  </div>
+                  {user ? (
+                    <span className="text-sm text-muted-foreground">({reviews.length} {t.product.reviews})</span>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">{t.product.reviewsLabel}</span>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="bg-accent rounded-2xl p-4">
@@ -833,31 +844,27 @@ export default function ProduitDetail() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {(() => {
-              let trustBadges = [];
-              try {
-                trustBadges = JSON.parse(settings.trust_badges || "[]");
-              } catch (e) {
-                trustBadges = [];
-              }
-              if (!Array.isArray(trustBadges) || trustBadges.length === 0) {
-                trustBadges = [
-                  { icon: "Truck", title: "Livraison gratuite", sub: "Partout en Tunisie" },
-                  { icon: "CreditCard", title: "Paiement à la livraison", sub: "Sans frais cachés" },
-                  { icon: "ShieldCheck", title: "Garantie 10 ans", sub: "Sur tous nos matelas" },
-                  { icon: "Clock", title: "Service client 24/7", sub: "+216 71 000 000" },
-                ];
-              }
-              return trustBadges.slice(0, 4).map(({ icon, title, sub }, i) => (
-                <div key={i} className="bg-muted rounded-xl p-3 text-center flex flex-col items-center justify-center">
-                  <LucideIcon name={icon} className="w-5 h-5 mb-1 text-primary" />
-                  <p className="text-[10px] font-bold leading-tight">{title}</p>
-                  <p className="text-[9px] opacity-70 line-clamp-1">{sub}</p>
-                </div>
-              ));
-            })()}
-          </div>
+          {(() => {
+            let trustBadges: Array<{ icon: string; title: string; sub: string }> = [];
+            try {
+              const parsedBadges = JSON.parse(settings.trust_badges || "[]");
+              trustBadges = Array.isArray(parsedBadges) ? parsedBadges : [];
+            } catch {
+              trustBadges = [];
+            }
+            if (trustBadges.length === 0) return null;
+            return (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {trustBadges.slice(0, 4).map(({ icon, title, sub }, i) => (
+                  <div key={i} className="bg-muted rounded-xl p-3 text-center flex flex-col items-center justify-center">
+                    <LucideIcon name={icon} className="w-5 h-5 mb-1 text-primary" />
+                    <p className="text-[10px] font-bold leading-tight">{title}</p>
+                    <p className="text-[9px] opacity-70 line-clamp-1">{sub}</p>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
 
           {(() => {
             const currentDim = dimensions.find(d => d.label === selectedSize.label);
@@ -1126,7 +1133,7 @@ export default function ProduitDetail() {
                             <div className="flex items-center gap-3 pt-4 border-t border-border/50">
                               <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center text-lg font-black shadow-inner">{r.name?.[0] || 'U'}</div>
                               <div>
-                                <p className="text-base font-black truncate">{r.name || 'Utilisateur'}</p>
+                                {r.name && <p className="text-base font-black truncate">{r.name}</p>}
                                 <p className="text-xs text-muted-foreground uppercase font-bold tracking-wider">{r.city || ''}</p>
                               </div>
                             </div>

@@ -31,7 +31,10 @@ use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\MetaTestController;
 use App\Http\Controllers\Api\ProspectController;
+use App\Http\Controllers\Api\HomeSeoAdminController;
 use App\Http\Controllers\Api\OptimizedImageController;
+use App\Http\Controllers\Api\SlugRedirectController;
+use App\Services\HomeSeoContent;
 
 // Public routes (no authentication required)
 Route::middleware('api')->group(function () {
@@ -44,6 +47,10 @@ Route::middleware('api')->group(function () {
     // CSRF Token
     Route::get('/csrf-token', [AuthController::class, 'getCsrfToken']);
     Route::get('/media/{path}', [OptimizedImageController::class, 'show'])->where('path', '.*');
+    Route::get('/seo/home-content', function (HomeSeoContent $homeSeoContent) {
+        return response()->json($homeSeoContent->resolve());
+    });
+    Route::get('/slug-redirects/resolve', [SlugRedirectController::class, 'resolve']);
 
     // Products
     Route::get('/products', [ProductController::class, 'index']);
@@ -363,6 +370,18 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Get signed temporary URLs for files (1 hour validity)
     Route::post('/files/signed-url', [FileController::class, 'getSignedUrl']);
+
+    // Homepage SEO content (admin only; controller also enforces the admin role)
+    Route::prefix('/admin/seo/home-content')->controller(HomeSeoAdminController::class)->group(function () {
+        Route::get('/', 'show');
+        Route::get('/history', 'history');
+        Route::post('/preview', 'preview');
+        Route::put('/draft', 'saveDraft');
+        Route::post('/publish', 'publish');
+        Route::put('/flags/delivery-claim', 'updateDeliveryFlag');
+        Route::post('/revisions/batches/{batchId}/restore', 'restoreBatch');
+        Route::post('/revisions/{revisionId}/restore', 'restore');
+    });
 
         // SEO Management
     Route::get('seo/stats', 'App\\Http\\Controllers\\Api\\SeoController@stats');

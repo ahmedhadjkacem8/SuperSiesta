@@ -1026,28 +1026,32 @@ export function OrderDetailPanel({ orderId, onClose, onRefresh }: Props) {
                         longitude: 'Longitude',
                         notes: 'Instructions',
                       } as Record<string, string>)[field] || field} :</span>{' '}
-                      <span className="text-muted-foreground">{String(change.before ?? '—')}</span>
-                      {' → '}
-                      <span>{String(change.after ?? '—')}</span>
+                      {change.before != null && <span className="text-muted-foreground">{String(change.before)}</span>}
+                      {change.before != null && change.after != null && ' → '}
+                      {change.after != null && <span>{String(change.after)}</span>}
                     </p>
                   ))}
                   {(modification.changes.items || []).map((change) => (
-                    <p key={change.id}>
-                      <span className="font-medium">{change.before ? 'Matelas :' : 'Produit ajouté :'}</span>{' '}
-                      <span className="text-muted-foreground">
-                        {[change.before?.product_name, change.before?.size_label].filter(Boolean).join(' · ') || '—'}
-                      </span>
-                      {' → '}
-                      <span>{[change.after.product_name, change.after.size_label].filter(Boolean).join(' · ') || '—'}</span>
-                      {typeof change.after.quantity === 'number' && (
-                        <span className="ml-1">× {change.after.quantity}</span>
-                      )}
-                      {change.before && change.before.unit_price !== change.after.unit_price && (
-                        <span className="ml-1 text-muted-foreground">
-                          ({formatPrice(Number(change.before.unit_price || 0))} → {formatPrice(Number(change.after.unit_price || 0))})
-                        </span>
-                      )}
-                    </p>
+                    (() => {
+                      const beforeDescription = [change.before?.product_name, change.before?.size_label].filter(Boolean).join(' · ');
+                      const afterDescription = [change.after.product_name, change.after.size_label].filter(Boolean).join(' · ');
+                      return (
+                        <p key={change.id}>
+                          <span className="font-medium">{change.before ? 'Matelas :' : 'Produit ajouté :'}</span>{' '}
+                          {beforeDescription && <span className="text-muted-foreground">{beforeDescription}</span>}
+                          {beforeDescription && afterDescription && ' → '}
+                          {afterDescription && <span>{afterDescription}</span>}
+                          {typeof change.after.quantity === 'number' && (
+                            <span className="ml-1">× {change.after.quantity}</span>
+                          )}
+                          {change.before && change.before.unit_price !== change.after.unit_price && (
+                            <span className="ml-1 text-muted-foreground">
+                              ({formatPrice(Number(change.before.unit_price || 0))} → {formatPrice(Number(change.after.unit_price || 0))})
+                            </span>
+                          )}
+                        </p>
+                      );
+                    })()
                   ))}
                 </div>
               </div>

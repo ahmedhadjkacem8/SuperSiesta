@@ -129,7 +129,7 @@ export default function AdminClients() {
     try {
       const [q, i, o, r] = await Promise.all([
         api.get<any[]>(`/clients/${c.id}/quotes`),
-        Promise.resolve([]), // api.get<any[]>(`/clients/${c.id}/invoices`),
+        api.get<any[]>(`/clients/${c.id}/invoices`),
         api.get<any[]>(`/clients/${c.id}/orders`),
         api.get<any[]>(`/clients/${c.id}/reviews`),
       ]);
@@ -272,9 +272,9 @@ export default function AdminClients() {
               {filtered.map((c) => (
                 <TableRow key={c.id}>
                   <TableCell className="font-medium"><button onClick={() => showHistory(c)} className="hover:underline text-left">{c.full_name}</button></TableCell>
-                  <TableCell className="text-sm">{c.email || "—"}</TableCell>
-                  <TableCell className="text-sm">{c.phone || "—"}</TableCell>
-                  <TableCell className="text-sm">{c.city || "—"}</TableCell>
+                  <TableCell className="text-sm">{c.email}</TableCell>
+                  <TableCell className="text-sm">{c.phone}</TableCell>
+                  <TableCell className="text-sm">{c.city}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {(c.tags || []).map((tag) => (<span key={tag} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${TAG_COLORS[tag] || "bg-muted text-muted-foreground"}`}>{tag}</span>))}

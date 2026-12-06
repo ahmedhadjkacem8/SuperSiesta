@@ -27,7 +27,7 @@ export const fr = {
   
   // Navbar
   nav: {
-    promo: "🚚 Livraison gratuite partout en Tunisie | 📞 71 000 000 | Paiement à la livraison",
+    promo: "🚚 Livraison gratuite partout en Tunisie | 📞 99 015 100 | Paiement à la livraison",
     home: "Accueil",
     shop: "Matelas",
     showrooms: "Showrooms",
@@ -58,7 +58,7 @@ export const fr = {
     warranty: "Garantie 10 ans",
     warrantySub: "Sur tous nos matelas",
     support: "Service client 24/7",
-    supportSub: "+216 71 000 000",
+    supportSub: "+216 99 015 100",
     quickGuide: "Guide rapide",
     chooseDimension: "Choisissez votre dimension",
     chooseDimensionSub: "Sélectionnez la taille de votre matelas pour voir les modèles disponibles",

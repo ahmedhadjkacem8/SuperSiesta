@@ -8,10 +8,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Badge } from "@/components/ui/badge";
 import { Search, Eye, Package, Truck, CheckCircle, XCircle, Clock, FileText, Receipt, Plus, X, Pencil, Printer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { products } from "@/data/products";
 import { api } from "@/lib/apiClient";
 import { confirmDelete } from "@/lib/swal";
 import { formatPrice } from "@/lib/utils";
+import { Product, mapApiProductToProduct } from "@/hooks/useProducts";
 
 interface LineItem {
   description: string;
@@ -39,6 +39,7 @@ interface Client { id: string; full_name: string; email: string | null; phone: s
 export default function AdminFactures() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Invoice | null>(null);
   const [form, setForm] = useState({ invoice_number: "", client_id: "", status: "brouillon", tax_rate: "19", due_date: "" });
@@ -64,11 +65,25 @@ export default function AdminFactures() {
   const fetchNextNumber = async () => {
     try {
       const { next_number } = await api.get<{ next_number: string }>("/invoices/next-number");
+      if (!next_number) throw new Error("Le numéro de facture n'est pas présent dans la réponse.");
       setForm(prev => ({ ...prev, invoice_number: next_number }));
-    } catch {
-      setForm(prev => ({ ...prev, invoice_number: `FAC-${Date.now().toString(36).toUpperCase()}` }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Impossible de récupérer le prochain numéro de facture.");
     }
   };
+
+  const loadProducts = async () => {
+    try {
+      const data: any = await api.getProducts();
+      const productList = Array.isArray(data) ? data : data?.data;
+      if (!Array.isArray(productList)) throw new Error("Réponse produits invalide.");
+      setProducts(productList.map(mapApiProductToProduct));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors du chargement des produits.");
+    }
+  };
+
+  useEffect(() => { loadProducts(); }, []);
 
   const resetForm = () => {
     setForm({ invoice_number: "", client_id: "", status: "brouillon", tax_rate: "19", due_date: "" });
@@ -96,7 +111,7 @@ export default function AdminFactures() {
 
   const selectProduct = (index: number, slug: string) => {
     const product = products.find((p) => p.slug === slug);
-    if (!product) return;
+    if (!product || product.sizes.length === 0) return;
     const minPrice = Math.min(...product.sizes.map((s) => s.price));
     updateItem(index, "description", product.name);
     updateItem(index, "unit_price", minPrice);
@@ -281,11 +296,11 @@ export default function AdminFactures() {
             {invoices.map((inv) => (
               <TableRow key={inv.id}>
                 <TableCell className="font-mono text-sm">{inv.invoice_number}</TableCell>
-                <TableCell>{inv.clients?.full_name || "—"}</TableCell>
+                <TableCell>{inv.clients?.full_name}</TableCell>
                 <TableCell><Badge variant={statusColor(inv.status)} className="capitalize">{inv.status}</Badge></TableCell>
                 <TableCell>{formatPrice(inv.total)}</TableCell>
                 <TableCell>{inv.tax_rate}%</TableCell>
-                <TableCell className="text-sm">{inv.due_date ? new Date(inv.due_date).toLocaleDateString("fr-TN") : "—"}</TableCell>
+                <TableCell className="text-sm">{inv.due_date ? new Date(inv.due_date).toLocaleDateString("fr-TN") : null}</TableCell>
                 <TableCell>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" onClick={() => openEdit(inv)} title="Modifier"><Pencil className="w-4 h-4" /></Button>

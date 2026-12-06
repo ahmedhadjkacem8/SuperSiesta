@@ -134,7 +134,7 @@ export default function Boutique() {
   const [, startTransition] = useTransition();
   const gammesList = ["Tous", ...(gammesData || []).map((g) => g.name)];
 
-  const [dbCategories, setDbCategories] = useState<string[]>([]);
+  const [dbCategories, setDbCategories] = useState<{ label: string; slug: string }[]>([]);
   const [dbFermetes, setDbFermetes] = useState<string[]>([]);
   const [dbDimensions, setDbDimensions] = useState<string[]>([]);
 
@@ -142,11 +142,11 @@ export default function Boutique() {
     const fetchSelects = async () => {
       try {
         const [cats, ferms, dims] = await Promise.all([
-          api.get<{ label: string }[]>("/categories"),
+          api.get<{ label: string; slug: string }[]>("/categories"),
           api.get<{ label: string }[]>("/fermetes"),
           api.get<{ label: string }[]>("/dimensions")
         ]);
-        setDbCategories((cats || []).map(c => c.label));
+        setDbCategories(cats || []);
         setDbFermetes((ferms || []).map(f => f.label));
         setDbDimensions((dims || []).map(d => d.label));
       } catch (err) {
@@ -156,7 +156,7 @@ export default function Boutique() {
     fetchSelects();
   }, []);
 
-  const CATEGORIES = ["Tous", ...dbCategories];
+  const CATEGORIES = ["Tous", ...dbCategories.map((category) => category.label)];
   const FERMETES = ["Tous", ...dbFermetes];
   const DIMENSIONS = ["Tous", ...dbDimensions];
 
@@ -179,6 +179,18 @@ export default function Boutique() {
   const [dimSearch, setDimSearch] = useState("");
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (dbCategories.length === 0) return;
+    const values = (searchParams.get("categorie") || "").split(",").filter(Boolean);
+    if (values.length === 0) return;
+    const labels = values.map((value) => dbCategories.find((category) => category.slug === value)?.label || value);
+    setCategories((current) =>
+      current.length === labels.length && current.every((value, index) => value === labels[index])
+        ? current
+        : labels
+    );
+  }, [dbCategories, searchParams]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -249,7 +261,10 @@ export default function Boutique() {
 
     // Update URL params to reflect active filters
     const sp = new URLSearchParams();
-    if (filters.categorie) sp.set('categorie', categories.join(','));
+    if (filters.categorie) {
+      const categorySlugs = categories.map((label) => dbCategories.find((category) => category.label === label)?.slug || label);
+      sp.set('categorie', categorySlugs.join(','));
+    }
     if (filters.fermete) sp.set('fermete', fermetes.join(','));
     if (filters.gamme) sp.set('gamme', gammes.join(','));
     if (filters.dimension) sp.set('dimension', dimensions[0]);

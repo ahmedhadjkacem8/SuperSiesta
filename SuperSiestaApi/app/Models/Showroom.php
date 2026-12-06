@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\HomeSeoContent;
 use App\Traits\HasImageUpload;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -54,6 +55,12 @@ class Showroom extends Model
 
   protected static function booted(): void
   {
+    static::saved(static function (): void {
+      HomeSeoContent::invalidateCache();
+    });
+    static::deleted(static function (): void {
+      HomeSeoContent::invalidateCache();
+    });
     static::deleting(function (Showroom $showroom) {
       $showroom->deleteAllImages(['image_url', 'images']);
     });

@@ -4,6 +4,7 @@ import * as LucideIcons from "lucide-react";
 import { api } from "@/lib/apiClient";
 import { motion } from "framer-motion";
 import { getImageUrl } from "@/utils/imageUtils";
+import ImageWithEmptyState from "@/components/ImageWithEmptyState";
 
 interface AboutSection {
   id: number;
@@ -117,7 +118,7 @@ export default function APropos() {
                 >
                   <div className="absolute -inset-4 bg-primary/5 rounded-[3rem] blur-2xl rotate-3" />
                   <div className="relative bg-muted rounded-[3rem] overflow-hidden aspect-square shadow-2xl border-8 border-white">
-                    <img src={section.image_url ? getImageUrl(section.image_url) : "/images/tendresse.jpg"} alt={section.title || ""} className="w-full h-full object-cover" />
+                    <ImageWithEmptyState src={section.image_url ? getImageUrl(section.image_url) : null} alt={section.title || ""} className="w-full h-full object-cover" />
                   </div>
                 </motion.div>
               </div>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\HasImageUpload;
+use App\Services\HomeSeoContent;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -54,6 +55,12 @@ class Product extends Model
 
     protected static function booted(): void
     {
+        static::saved(static function (): void {
+            HomeSeoContent::invalidateCache();
+        });
+        static::deleted(static function (): void {
+            HomeSeoContent::invalidateCache();
+        });
         static::deleting(function (Product $product) {
             $product->deleteAllImages(['image', 'images']);
         });

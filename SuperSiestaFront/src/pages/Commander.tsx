@@ -80,11 +80,6 @@ function clearFormStorage() {
   try { localStorage.removeItem(FORM_STORAGE_KEY); } catch {}
 }
 
-function generateOrderNumber() {
-  const d = new Date();
-  return `CMD-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}-${Math.random().toString(36).substring(2,6).toUpperCase()}`;
-}
-
 export default function Commander() {
   const navigate = useNavigate();
   const { t, isRTL, lang } = useLanguage();
@@ -114,6 +109,7 @@ export default function Commander() {
   const [locating, setLocating] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [lastOrderId, setLastOrderId] = useState<string | number | null>(null);
+  const [lastOrderNumber, setLastOrderNumber] = useState<string | null>(null);
   const [metaPurchaseOrderId, setMetaPurchaseOrderId] = useState<string | number | null>(null);
   const [blContact, setBlContact] = useState("");
   const [blSent, setBlSent] = useState(false);
@@ -354,6 +350,9 @@ export default function Commander() {
               <Check className="w-10 h-10 text-primary" />
             </div>
             <h1 className="text-3xl font-black mb-3">{t.checkout.orderConfirmed}</h1>
+            {lastOrderNumber && (
+              <p className="font-bold mb-2">N° de commande : {lastOrderNumber}</p>
+            )}
             <p className="text-muted-foreground mb-2">
               {t.checkout.thankYou} <strong>{form.full_name}</strong> {t.checkout.forOrder}
             </p>
@@ -443,8 +442,6 @@ export default function Commander() {
     if (Object.keys(errs).length > 0) { setErrors(errs); return; }
     setSubmitting(true);
     try {
-      const orderNumber = generateOrderNumber();
-      
       // Automatically include all free gifts from items
       const allGifts: any[] = [];
       const giftIds = new Set<string | number>();
@@ -466,7 +463,6 @@ export default function Commander() {
 
       const metaClickCaptured = await syncMetaAttribution();
       const payload: any = {
-        order_number: orderNumber,
         full_name: form.full_name,
         email: form.email || null,
         phone: form.telephone,
@@ -505,19 +501,41 @@ export default function Commander() {
         orderPayload = formData;
       }
       const response = await api.post<any>("/orders", orderPayload);
-      
-      const orderId = response?.order?.id || response?.id || orderNumber;
+      const orderId = response?.order?.id ?? response?.id ?? null;
+      const orderNumber = response?.order?.order_number ?? response?.order_number;
 
       if (response?.meta_attributed && orderId) {
         setMetaPurchaseOrderId(orderId);
       }
 
       // Track Google Ads / GA4 Purchase with anti-duplicate guard
-      try {
-        const storageKey = "ga_purchased_orders";
-        const raw = sessionStorage.getItem(storageKey);
-        const purchasedOrders: string[] = raw ? JSON.parse(raw) : [];
-        if (!purchasedOrders.includes(String(orderId))) {
+      if (orderId !== null) {
+        try {
+          const storageKey = "ga_purchased_orders";
+          const raw = sessionStorage.getItem(storageKey);
+          const purchasedOrders: string[] = raw ? JSON.parse(raw) : [];
+          if (!purchasedOrders.includes(String(orderId))) {
+            trackGAPurchase(
+              String(orderId),
+              total,
+              items.map((i) => ({
+                id: i.product.id,
+                name: i.product.name,
+                price: i.size.price,
+                quantity: i.quantity,
+                category: (i.product as any).categorie || i.product.category,
+              })),
+              {
+                email: form.email,
+                phone: form.telephone,
+                first_name: form.full_name,
+                city: form.ville,
+              }
+            );
+            purchasedOrders.push(String(orderId));
+            sessionStorage.setItem(storageKey, JSON.stringify(purchasedOrders));
+          }
+        } catch {
           trackGAPurchase(
             String(orderId),
             total,
@@ -535,33 +553,14 @@ export default function Commander() {
               city: form.ville,
             }
           );
-          purchasedOrders.push(String(orderId));
-          sessionStorage.setItem(storageKey, JSON.stringify(purchasedOrders));
         }
-      } catch {
-        trackGAPurchase(
-          String(orderId),
-          total,
-          items.map((i) => ({
-            id: i.product.id,
-            name: i.product.name,
-            price: i.size.price,
-            quantity: i.quantity,
-            category: (i.product as any).categorie || i.product.category,
-          })),
-          {
-            email: form.email,
-            phone: form.telephone,
-            first_name: form.full_name,
-            city: form.ville,
-          }
-        );
       }
 
       if (response.token) {
         localStorage.setItem("auth_token", response.token);
       }
-      if (orderId) setLastOrderId(orderId);
+      setLastOrderId(orderId);
+      setLastOrderNumber(typeof orderNumber === "string" && orderNumber ? orderNumber : null);
       setSubmitted(true);
       clearCart();
       clearFormStorage();

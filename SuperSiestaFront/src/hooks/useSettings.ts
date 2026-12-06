@@ -11,31 +11,26 @@ export interface SiteSettings {
   contact_hours: string;
   top_banner_text: string;
   footer_description: string;
+  trust_badges?: string;
   product_special_dimension_notice_fr?: string;
   product_special_dimension_notice_en?: string;
   product_special_dimension_notice_ar?: string;
   checkout_special_dimension_notice_fr?: string;
   checkout_special_dimension_notice_en?: string;
   checkout_special_dimension_notice_ar?: string;
-  [key: string]: string;
+  [key: string]: string | undefined;
 }
 
 const defaultSettings: SiteSettings = {
-  contact_phone: "+216 71 000 000",
+  contact_phone: "+216 99 015 100",
   contact_email: "contact@supersiesta.tn",
   contact_address: "Tunis, Tunisie",
   contact_facebook: "#",
   contact_instagram: "#",
   contact_whatsapp: "https://wa.me/21671000000",
   contact_hours: "Lun-Sam 9h-19h",
-  top_banner_text: "🚚 Livraison gratuite partout en Tunisie | 📞 71 000 000 | Paiement à la livraison",
+  top_banner_text: "🚚 Livraison gratuite partout en Tunisie | 📞 99 015 100 | Paiement à la livraison",
   footer_description: "Matelas N°1 en Tunisie depuis 1993. Qualité, confort et hygiène pour votre sommeil.",
-  trust_badges: JSON.stringify([
-    { icon: "Truck", title: "Livraison gratuite", sub: "Partout en Tunisie" },
-    { icon: "CreditCard", title: "Paiement à la livraison", sub: "Sans frais cachés" },
-    { icon: "ShieldCheck", title: "Garantie 10 ans", sub: "Sur tous nos matelas" },
-    { icon: "Clock", title: "Service client 24/7", sub: "+216 71 000 000" },
-  ]),
 };
 
 export function useSettings() {

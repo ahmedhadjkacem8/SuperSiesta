@@ -21,6 +21,12 @@ class OptimizeHttpCache
         if ($request->is('api/media/*')) {
             $response->headers->set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
         }
+        // Published SEO content must be fetched again after each publication.
+        elseif ($request->isMethod('GET') && $request->is('api/seo/home-content')) {
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            $response->headers->set('Pragma', 'no-cache');
+            $response->headers->set('Expires', '0');
+        }
         // Public files (images, videos, assets) - cache for 1 year (immutable)
         elseif ($this->isPublicFile($request)) {
             $response->headers->set('Cache-Control', 'public, max-age=31536000, immutable');

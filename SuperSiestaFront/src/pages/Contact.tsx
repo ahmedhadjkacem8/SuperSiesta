@@ -187,11 +187,11 @@ export default function Contact() {
                   <p className="text-sm font-bold">{t.contact.phone}</p>
                   <a 
                     href={`tel:${(settings.contact_phone || "+21671000000").replace(/\s+/g, '')}`} 
-                    onClick={() => trackGAContactClick("call", settings.contact_phone || "+216 71 000 000")}
+                    onClick={() => trackGAContactClick("call", settings.contact_phone || "+216 99 015 100")}
                     className="text-sm text-muted-foreground hover:text-primary transition-colors" 
                     dir="ltr"
                   >
-                    {settings.contact_phone || "+216 71 000 000"}
+                    {settings.contact_phone || "+216 99 015 100"}
                   </a>
                 </div>
               </div>

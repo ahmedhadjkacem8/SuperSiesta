@@ -413,8 +413,8 @@ class SecureApiService {
   }
 
   // Public : SEO résolu pour une page donnée (fallback inclus côté backend)
-  getSeoByPage(identifier: string) {
-    return this.get(`/seo/page/${encodeURIComponent(identifier)}`)
+  getSeoByPage<T = unknown>(identifier: string) {
+    return this.get<T>(`/seo/page/${encodeURIComponent(identifier)}`)
   }
 
   // Showrooms

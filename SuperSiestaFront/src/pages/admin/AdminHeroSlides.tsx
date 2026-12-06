@@ -218,7 +218,7 @@ export default function AdminHeroSlides() {
           <div key={s.id} className="flex items-center gap-4 bg-card border border-border rounded-xl p-4">
             {s.image_url && <img src={`${getImageUrl(s.image_url)}${s.image_url.includes('?') ? '&' : '?'}_=${Date.now()}`} alt="" className="w-24 h-16 object-cover rounded-lg flex-shrink-0" />}
             <div className="flex-1 min-w-0">
-              <p className="font-semibold text-sm line-clamp-1">{s.title || "(Sans titre)"}</p>
+              {s.title && <p className="font-semibold text-sm line-clamp-1">{s.title}</p>}
               <p className="text-xs text-muted-foreground line-clamp-2 whitespace-normal">{s.subtitle}</p>
               {!s.active && <span className="text-xs text-destructive font-medium">Inactive</span>}
             </div>

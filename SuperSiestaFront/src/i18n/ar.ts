@@ -27,7 +27,7 @@ export const ar = {
 
   // Navbar
   nav: {
-    promo: "🚚 توصيل مجاني لكامل تونس | 📞 71 000 000 | خلاص عند التوصيل",
+    promo: "🚚 توصيل مجاني لكامل تونس | 📞 99 015 100 | خلاص عند التوصيل",
     home: "الرئيسية",
     shop: "المراتب",
     showrooms: "المعارض",
@@ -58,7 +58,7 @@ export const ar = {
     warranty: "ضمان 10 سنين",
     warrantySub: "على كل المراتب متاعنا",
     support: "خدمة حرفاء 24/7",
-    supportSub: "+216 71 000 000",
+    supportSub: "+216 99 015 100",
     quickGuide: "دليل سريع",
     chooseDimension: "اختار المقاس متاعك",
     chooseDimensionSub: "اختار حجم الجراية باش تشوف الموديلات المتوفّرة",

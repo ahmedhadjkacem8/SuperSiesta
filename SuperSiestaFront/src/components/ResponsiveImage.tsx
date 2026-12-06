@@ -1,5 +1,6 @@
 import { useEffect, useState, type ImgHTMLAttributes, type SyntheticEvent } from "react";
 import { getImageUrl, getResponsiveImageSrcSet, getResponsiveImageUrl } from "@/utils/imageUtils";
+import MissingImage from "@/components/MissingImage";
 
 type ResponsiveImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "srcSet"> & {
   imagePath: string | null | undefined;
@@ -20,16 +21,21 @@ export default function ResponsiveImage({
   ...imageProps
 }: ResponsiveImageProps) {
   const [useOriginal, setUseOriginal] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const originalUrl = getImageUrl(imagePath);
   const optimizedUrl = getResponsiveImageUrl(imagePath, width);
 
   useEffect(() => {
     setUseOriginal(false);
+    setImageFailed(false);
   }, [imagePath]);
 
   const handleError = (event: SyntheticEvent<HTMLImageElement>) => {
     onError?.(event);
-    if (useOriginal || !imagePath || optimizedUrl === originalUrl) return;
+    if (useOriginal || !imagePath || optimizedUrl === originalUrl) {
+      setImageFailed(true);
+      return;
+    }
 
     event.currentTarget.closest("picture")
       ?.querySelectorAll("source")
@@ -40,6 +46,10 @@ export default function ResponsiveImage({
     event.currentTarget.removeAttribute("srcset");
     setUseOriginal(true);
   };
+
+  if (!imagePath || imageFailed) {
+    return <MissingImage className={imageProps.className} style={imageProps.style} label={imageProps.alt || undefined} />;
+  }
 
   return (
     <img

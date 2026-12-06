@@ -3,7 +3,9 @@
 namespace App\Observers;
 
 use App\Models\Categorie;
+use App\Services\SlugRedirectService;
 use App\Services\SeoJsonLdGenerator;
+use App\Support\Slug;
 
 /**
  * CategorieObserver
@@ -16,7 +18,10 @@ use App\Services\SeoJsonLdGenerator;
  */
 class CategorieObserver
 {
-    public function __construct(protected SeoJsonLdGenerator $generator) {}
+    public function __construct(
+        protected SeoJsonLdGenerator $generator,
+        protected SlugRedirectService $slugRedirects
+    ) {}
 
     public function created(Categorie $categorie): void
     {
@@ -25,6 +30,14 @@ class CategorieObserver
 
     public function updated(Categorie $categorie): void
     {
+        $oldSlug = (string) ($categorie->getRawOriginal('slug')
+            ?: Slug::legacy((string) $categorie->getRawOriginal('label')));
+        $newSlug = (string) ($categorie->slug ?: Slug::make((string) $categorie->label));
+        if ($oldSlug !== '' && $oldSlug !== $newSlug) {
+            $this->slugRedirects->renameSeoMetaIdentifier('category', $oldSlug, $newSlug);
+            $this->slugRedirects->remember('category', (string) $categorie->id, $oldSlug, $newSlug);
+        }
+
         $this->sync($categorie);
     }
 
@@ -46,7 +59,7 @@ class CategorieObserver
     protected function pageId(Categorie $categorie): string
     {
         // Build a stable slug from the label
-        $slug = \Illuminate\Support\Str::slug($categorie->label ?? (string) $categorie->id);
+        $slug = $categorie->slug ?: Slug::make($categorie->label ?? (string) $categorie->id);
         return "categorie_{$slug}";
     }
 }

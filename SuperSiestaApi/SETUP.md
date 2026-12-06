@@ -42,6 +42,17 @@ MAIL_DRIVER=smtp
 MAIL_HOST=smtp.mailtrap.io
 ```
 
+Homepage SEO cache keys are calculated automatically from the resolver schema
+version, the MD5 hash of `config/home_seo.php`, and a shared cache invalidation
+version. No deployment-specific variable is required. Increment
+`CACHE_SCHEMA_VERSION` in `HomeSeoContent` whenever the resolution logic changes.
+Keep `database` (the default in `.env.example`) or `redis` for a cache shared by
+backend workers; do not use Laravel's `array` cache outside tests. The database
+cache is shared across workers, but each hot cache read still makes SQL reads
+against Laravel's `cache` table. To avoid cache-table queries while retaining a
+shared cache, configure `CACHE_STORE=redis` and point every API/queue worker at
+the same Redis service.
+
 Generate APP_KEY:
 ```bash
 php artisan key:generate
@@ -334,7 +345,7 @@ curl -X POST http://localhost:8000/api/orders \
   -H "Content-Type: application/json" \
   -d '{
     "full_name": "John Doe",
-    "phone": "+216 71 000 000",
+    "phone": "+216 99 015 100",
     "address": "123 Main St",
     "city": "Tunis",
     "items": [

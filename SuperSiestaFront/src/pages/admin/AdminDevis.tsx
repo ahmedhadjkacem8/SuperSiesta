@@ -111,16 +111,10 @@ export default function AdminDevis() {
   const fetchNextNumber = async () => {
     try {
       const resp = await api.get<{ next_number: string }>("/quotes/next-number");
-      if (resp && resp.next_number) {
-        setForm(prev => ({ ...prev, quote_number: resp.next_number }));
-      }
+      if (!resp?.next_number) throw new Error("Le numéro de devis n'est pas présent dans la réponse.");
+      setForm(prev => ({ ...prev, quote_number: resp.next_number }));
     } catch (err) {
-      console.error("Failed to fetch next number", err);
-      // Fallback
-      const nextNum = quotes.length > 0 
-        ? `DEV-${(quotes.length + 1).toString().padStart(4, '0')}`
-        : "DEV-0001";
-      setForm(prev => ({ ...prev, quote_number: nextNum }));
+      toast.error(err instanceof Error ? err.message : "Impossible de récupérer le prochain numéro de devis.");
     }
   };
 
@@ -667,7 +661,7 @@ export default function AdminDevis() {
               return (
                 <TableRow key={q.id} className="hover:bg-accent/30 transition-colors">
                   <TableCell className="font-mono text-xs uppercase font-bold text-primary">#{q.quote_number}</TableCell>
-                  <TableCell className="font-medium">{q.client?.full_name || q.client_name || "—"}</TableCell>
+                  <TableCell className="font-medium">{q.client?.full_name || q.client_name}</TableCell>
                   <TableCell>
                     <div className="flex justify-center">
                       <button 

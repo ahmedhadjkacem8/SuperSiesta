@@ -3,6 +3,7 @@ import { Maximize2 } from "lucide-react";
 import { useLazyModelViewer } from "@/hooks/useLazyModelViewer";
 
 import LucideIcon from "@/components/common/LucideIcon";
+import ImageWithEmptyState from "@/components/ImageWithEmptyState";
 import { useLanguage } from "@/context/LanguageContext";
 
 // Déclarer l'élément personnalisé pour TypeScript
@@ -28,7 +29,7 @@ interface ThreeDShowcaseProps {
 
 export default function ThreeDShowcase({ 
   modelPath = "/models/matelaTendresse.glb",
-  poster = "/images/tendresse.jpg",
+  poster,
   features = []
 }: ThreeDShowcaseProps) {
   const { lang } = useLanguage();
@@ -95,7 +96,7 @@ export default function ThreeDShowcase({
         <div className="relative bg-white border border-slate-100 rounded-[3rem] shadow-[0_20px_50px_rgba(0,0,0,0.08)] overflow-hidden h-[400px] md:h-[500px]">
 
           {!isLoaded || hasError ? (
-            <img
+            <ImageWithEmptyState
               src={poster}
               alt=""
               width={1200}

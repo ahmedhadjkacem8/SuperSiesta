@@ -120,15 +120,12 @@ export default function AdminProduits() {
     setDeletedSizeIds([]);
   };
 
-  const generateSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-
   const handleSave = async () => {
     if (!form.name.trim()) { toast.error("Le nom est requis"); return; }
-    const slug = form.slug || generateSlug(form.name);
 
     const formData = new FormData();
     formData.append("name", form.name);
-    formData.append("slug", slug);
+    if (form.slug.trim()) formData.append("slug", form.slug.trim());
     if (!form.categorie) { toast.error("Catégorie requise"); return; }
     formData.append("categorie", form.categorie);
     if (!form.fermete) { toast.error("Fermeté requise"); return; }
@@ -280,34 +277,36 @@ export default function AdminProduits() {
   };
 
   const openEdit = async (p: Product) => {
-    setEditing(p);
-    setForm({
-      name: p.name, slug: p.slug, categorie: p.categorie, fermete: p.fermete,
-      image_file: null, image_preview: p.image, description: p.description, badge: p.badge || "",
-      gallery_files: [], gallery_preview: (p.images || []).map(getImageUrl),
-      in_promo: p.in_promo, specs: (p.specs || []).join("\n"), gamme: p.gamme || "", grammage: p.grammage || ""
-    });
-    const [productData, sizesData] = await Promise.all([
-      api.get<Product>(`/products/${p.id}`),
-      api.get<any[]>(`/products/${p.id}/sizes`).catch(() => [])
-    ]);
-    setForm((current) => ({
-      ...current,
-      gallery_preview: (productData.images || p.images || []).map(getImageUrl),
-    }));
-    
-    if (sizesData && sizesData.length > 0) {
+    try {
+      const [productData, sizesData] = await Promise.all([
+        api.get<Product>(`/products/${p.id}`),
+        api.get<any[]>(`/products/${p.id}/sizes`)
+      ]);
+      if (!Array.isArray(sizesData)) throw new Error("La réponse des tailles du produit est invalide.");
+
+      setEditing(p);
+      setForm({
+        name: p.name, slug: p.slug, categorie: p.categorie, fermete: p.fermete,
+        image_file: null, image_preview: p.image, description: p.description, badge: p.badge || "",
+        gallery_files: [], gallery_preview: (p.images || []).map(getImageUrl),
+        in_promo: p.in_promo, specs: (p.specs || []).join("\n"), gamme: p.gamme || "", grammage: p.grammage || ""
+      });
+      setForm((current) => ({
+        ...current,
+        gallery_preview: (productData.images || p.images || []).map(getImageUrl),
+      }));
+
       setSizes(sizesData.map((d: any) => ({
-        id: d.id, label: d.label, price: Number(d.price),
+        id: d.id == null ? undefined : String(d.id), label: String(d.label), price: Number(d.price),
         reseller_price: d.reseller_price ? Number(d.reseller_price) : null,
         original_price: d.original_price ? Number(d.original_price) : null,
       })));
-    } else {
-      setSizes([{ label: "80×190", price: 0, reseller_price: null, original_price: null }]);
-    }
 
-    setDeletedSizeIds([]);
-    setOpen(true);
+      setDeletedSizeIds([]);
+      setOpen(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors du chargement du produit et de ses tailles.");
+    }
   };
 
   const addSize = () => setSizes((prev) => [...prev, { label: "", price: 0, reseller_price: null, original_price: null }]);
@@ -342,13 +341,13 @@ export default function AdminProduits() {
             <div className="space-y-4">
               {/* Basic info */}
               <div className="grid grid-cols-2 gap-3">
-                <Select value={form.name} onValueChange={(v) => setForm({ ...form, name: v, slug: generateSlug(v), gamme: v })}>
+                <Select value={form.name} onValueChange={(v) => setForm({ ...form, name: v, slug: "", gamme: v })}>
                   <SelectTrigger><SelectValue placeholder="Sélectionner la gamme (Nom du produit)" /></SelectTrigger>
                   <SelectContent className="max-h-60 overflow-y-auto">
                     {gammes.map((g) => <SelectItem key={g.id} value={g.name}>{g.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <Input placeholder="Slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+                <Input placeholder="Slug (vide = génération automatique)" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
                 <Select value={form.categorie} onValueChange={(v) => setForm({ ...form, categorie: v })}>
                   <SelectTrigger><SelectValue placeholder="Catégorie" /></SelectTrigger>
                   <SelectContent>
@@ -481,7 +480,7 @@ export default function AdminProduits() {
                 <TableCell className="font-medium">{p.name}</TableCell>
                 <TableCell><Badge variant="outline" className="capitalize">{p.categorie}</Badge></TableCell>
                 <TableCell className="capitalize text-sm">{p.fermete}</TableCell>
-                <TableCell className="text-sm font-medium">{p.gamme || "—"} {p.grammage ? `(${p.grammage})` : ""}</TableCell>
+                <TableCell className="text-sm font-medium">{p.gamme}{p.grammage ? ` (${p.grammage})` : ""}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {p.sizes?.length || 0} tailles {p.sizes && p.sizes.length > 0 && `(${p.sizes[0].label})`}
                 </TableCell>

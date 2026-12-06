@@ -4,30 +4,33 @@ namespace App\Console\Commands;
 
 use App\Models\BlogPost;
 use App\Models\Categorie;
+use App\Models\Gamme;
 use App\Models\Product;
 use App\Models\Showroom;
 use App\Services\SeoJsonLdGenerator;
+use App\Support\Slug;
 use Illuminate\Console\Command;
 
 /**
  * seo:sync-all
  *
- * Backfills or refreshes the SeoMeta records for all existing entities.
- * Run this once after deploying the observer system, or any time you want
- * to force-regenerate all auto-managed SEO entries.
+ * Backfills missing SeoMeta values for all existing entities.
+ * Run this once after deploying the observer system, or to backfill missing
+ * SEO values without overwriting existing ones.
  *
  * Usage:
  *   php artisan seo:sync-all                 (all entity types)
  *   php artisan seo:sync-all --type=products (single type)
- *   php artisan seo:sync-all --force         (overwrite manual edits too)
+ *   php artisan seo:sync-all --type=gammes   (single type)
+ *   php artisan seo:sync-all --force         (legacy flag; existing fields remain protected)
  */
 class SeoSyncAllCommand extends Command
 {
     protected $signature = 'seo:sync-all
-                            {--type= : Restrict to a single type: products, categories, showrooms, blog}
-                            {--force : Overwrite manually edited meta fields as well}';
+                            {--type= : Restrict to a single type: products, categories, gammes, showrooms, blog}
+                            {--force : Legacy flag; existing SEO fields are never overwritten}';
 
-    protected $description = 'Backfill / refresh JSON-LD structured data and meta for all entities';
+    protected $description = 'Backfill missing JSON-LD structured data and meta for all entities';
 
     public function __construct(protected SeoJsonLdGenerator $generator)
     {
@@ -39,13 +42,19 @@ class SeoSyncAllCommand extends Command
         $type  = $this->option('type');
         $force = (bool) $this->option('force');
 
-        $this->info("🔄  SEO sync started" . ($type ? " (type: {$type})" : '') . ($force ? ' [FORCE]' : ''));
+        $this->info("🔄  SEO sync started" . ($type ? " (type: {$type})" : ''));
+        if ($force) {
+            $this->warn('The --force flag is retained for compatibility; existing SEO values will not be overwritten.');
+        }
 
         if (!$type || $type === 'products') {
             $this->syncProducts($force);
         }
         if (!$type || $type === 'categories') {
             $this->syncCategories($force);
+        }
+        if (!$type || $type === 'gammes') {
+            $this->syncGammes($force);
         }
         if (!$type || $type === 'showrooms') {
             $this->syncShowrooms($force);
@@ -96,11 +105,41 @@ class SeoSyncAllCommand extends Command
         Categorie::chunk(50, function ($cats) use ($bar, $force) {
             foreach ($cats as $cat) {
                 try {
-                    $slug   = \Illuminate\Support\Str::slug($cat->label ?? (string) $cat->id);
+                    $slug   = $cat->slug ?: Slug::make($cat->label ?? (string) $cat->id);
                     $pageId = "categorie_{$slug}";
                     $this->generator->sync($cat, 'CollectionPage', $pageId, "Catégorie : {$cat->label}", $force);
                 } catch (\Throwable $e) {
                     $this->warn("    ⚠ Categorie {$cat->id}: {$e->getMessage()}");
+                }
+                $bar->advance();
+            }
+        });
+
+        $bar->finish();
+        $this->newLine();
+    }
+
+    protected function syncGammes(bool $force): void
+    {
+        $query = Gamme::query();
+        $total = $query->count();
+        $this->line("  → Gammes ({$total})");
+        $bar = $this->output->createProgressBar($total);
+        $bar->start();
+
+        $query->chunk(50, function ($gammes) use ($bar, $force) {
+            foreach ($gammes as $gamme) {
+                try {
+                    $slug = $gamme->slug ?: $gamme->id;
+                    $this->generator->sync(
+                        $gamme,
+                        'CollectionPage',
+                        "gamme_{$slug}",
+                        "Gamme : {$gamme->name}",
+                        $force
+                    );
+                } catch (\Throwable $e) {
+                    $this->warn("    ⚠ Gamme {$gamme->id}: {$e->getMessage()}");
                 }
                 $bar->advance();
             }
@@ -120,7 +159,7 @@ class SeoSyncAllCommand extends Command
         Showroom::chunk(50, function ($showrooms) use ($bar, $force) {
             foreach ($showrooms as $sr) {
                 try {
-                    $slug   = \Illuminate\Support\Str::slug($sr->name ?? (string) $sr->id);
+                    $slug   = Slug::make($sr->name ?? (string) $sr->id);
                     $pageId = "showroom_{$slug}";
                     $this->generator->sync($sr, 'LocalBusiness', $pageId, "Showroom : {$sr->name}", $force);
                 } catch (\Throwable $e) {

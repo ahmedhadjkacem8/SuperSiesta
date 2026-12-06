@@ -4,8 +4,9 @@ import { useProducts } from "@/hooks/useProducts";
 import ProductCard from "@/components/ProductCard";
 import CachedImage from "@/components/CachedImage";
 import { Loader2, ArrowLeft, Play } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getImageUrl } from "@/utils/imageUtils";
+import { normalizeExistingSlug } from "@/lib/slug";
 
 export default function GammeDetail() {
   const { slug } = useParams();
@@ -13,6 +14,15 @@ export default function GammeDetail() {
   const { gamme, isLoading } = useGamme(slug);
   const { data: products } = useProducts();
   const [activeTab, setActiveTab] = useState<"video" | "photos" | "3d">("video");
+
+  useEffect(() => {
+    if (!gamme || !slug) return;
+
+    const canonicalSlug = normalizeExistingSlug(gamme.slug);
+    if (canonicalSlug !== slug) {
+      navigate(`/gamme/${canonicalSlug}`, { replace: true });
+    }
+  }, [gamme, navigate, slug]);
 
   if (isLoading) {
     return (

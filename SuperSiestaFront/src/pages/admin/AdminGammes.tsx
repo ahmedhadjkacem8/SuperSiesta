@@ -71,8 +71,6 @@ export default function AdminGammes() {
 
   useEffect(() => { load(); }, []);
 
-  const generateSlug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-
   const resetForm = () => {
     setForm({
       name: "",
@@ -114,11 +112,8 @@ export default function AdminGammes() {
 
   const handleSave = async () => {
     if (!form.name) { toast.error("Nom requis"); return; }
-    const slug = generateSlug(form.name);
-    
     const formData = new FormData();
     formData.append("name", form.name);
-    formData.append("slug", slug);
     formData.append("description", form.description || "");
     formData.append("sort_order", String(editing?.sort_order ?? gammes.length));
     formData.append("warranty", form.warranty || "0");

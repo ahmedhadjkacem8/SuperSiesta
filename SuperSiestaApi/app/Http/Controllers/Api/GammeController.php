@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Gamme;
+use App\Services\HomeSeoContent;
+use App\Support\Slug;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -24,9 +26,18 @@ class GammeController extends BaseController
     {
         $this->authorize('create', Gamme::class);
 
+        if (!$request->filled('slug')) {
+            $request->merge([
+                'slug' => Slug::unique(
+                    (string) $request->input('name', ''),
+                    static fn (string $slug): bool => Gamme::query()->where('slug', $slug)->exists()
+                ),
+            ]);
+        }
+
         $validated = $request->validate([
             'name'        => 'required|string|max:255',
-            'slug'        => 'required|string|unique:gammes',
+            'slug'        => ['required', 'string', 'max:255', Slug::validationRule(), 'unique:gammes'],
             'description' => 'nullable|string',
             'video_url'   => 'nullable', // Can be a file or a string URL
             'photos'      => 'nullable|array',
@@ -83,9 +94,25 @@ class GammeController extends BaseController
     {
         $this->authorize('update', $gamme);
 
+        if (
+            $request->exists('name')
+            && (string) $request->input('name') !== (string) $gamme->name
+            && (!$request->filled('slug') || (string) $request->input('slug') === (string) $gamme->slug)
+        ) {
+            $request->merge([
+                'slug' => Slug::unique(
+                    (string) $request->input('name'),
+                    static fn (string $slug): bool => Gamme::query()
+                        ->where('slug', $slug)
+                        ->where('id', '!=', $gamme->id)
+                        ->exists()
+                ),
+            ]);
+        }
+
         $validated = $request->validate([
             'name'        => 'string|max:255',
-            'slug'        => 'string|unique:gammes,slug,' . $gamme->id,
+            'slug'        => ['sometimes', 'required', 'string', 'max:255', Slug::validationRule(), 'unique:gammes,slug,' . $gamme->id],
             'description' => 'nullable|string',
             'video_url'   => 'nullable',
             'photos'      => 'nullable|array',
@@ -196,6 +223,7 @@ class GammeController extends BaseController
                     ->update(['sort_order' => $index]);
             }
         });
+        HomeSeoContent::invalidateCache();
 
         return $this->sendResponse(null, 'Gammes reordered successfully');
     }

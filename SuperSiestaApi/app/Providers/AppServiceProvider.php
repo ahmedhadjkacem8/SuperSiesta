@@ -4,11 +4,13 @@ namespace App\Providers;
 
 use App\Models\BlogPost;
 use App\Models\Categorie;
+use App\Models\Gamme;
 use App\Models\Product;
 use App\Models\ProductSize;
 use App\Models\Showroom;
 use App\Observers\BlogPostObserver;
 use App\Observers\CategorieObserver;
+use App\Observers\GammeObserver;
 use App\Observers\ProductObserver;
 use App\Observers\ShowroomObserver;
 use App\Services\SeoJsonLdGenerator;
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
         // ── Model Observers ────────────────────────────────────────────────
         Product::observe(ProductObserver::class);
         Categorie::observe(CategorieObserver::class);
+        Gamme::observe(GammeObserver::class);
         Showroom::observe(ShowroomObserver::class);
         BlogPost::observe(BlogPostObserver::class);
 

@@ -27,7 +27,7 @@ export const en = {
 
   // Navbar
   nav: {
-    promo: "🚚 Free delivery across Tunisia | 📞 71 000 000 | Cash on delivery",
+    promo: "🚚 Free delivery across Tunisia | 📞 99 015 100 | Cash on delivery",
     home: "Home",
     shop: "Mattresses",
     showrooms: "Showrooms",
@@ -58,7 +58,7 @@ export const en = {
     warranty: "10-Year Warranty",
     warrantySub: "On all our mattresses",
     support: "24/7 Customer Support",
-    supportSub: "+216 71 000 000",
+    supportSub: "+216 99 015 100",
     quickGuide: "Quick Guide",
     chooseDimension: "Choose your mattress size",
     chooseDimensionSub: "Select your size to view available models",

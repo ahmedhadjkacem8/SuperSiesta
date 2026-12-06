@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\BlogPost;
+use App\Support\Slug;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\URL;
@@ -128,6 +129,15 @@ class BlogPostController extends BaseController
     {
         $this->authorize('create', BlogPost::class);
 
+        if (!$request->filled('slug')) {
+            $request->merge([
+                'slug' => Slug::unique(
+                    (string) $request->input('title', ''),
+                    static fn (string $slug): bool => BlogPost::query()->where('slug', $slug)->exists()
+                ),
+            ]);
+        }
+
         $videoRules = $request->hasFile('video_url')
             ? 'nullable|file|mimes:mp4,webm,mov,avi|max:204800'
             : 'nullable|string|max:2048';
@@ -137,7 +147,7 @@ class BlogPostController extends BaseController
 
         $validated = $request->validate([
             'title'     => 'required|string|max:255',
-            'slug'      => 'required|string|unique:blog_posts',
+            'slug'      => ['required', 'string', 'max:255', Slug::validationRule(), 'unique:blog_posts'],
             'excerpt'   => 'nullable|string',
             'content'   => 'required|string',
             'image_url' => $imageRules,
@@ -174,6 +184,22 @@ class BlogPostController extends BaseController
     {
         $this->authorize('update', $post);
 
+        if (
+            $request->exists('title')
+            && (string) $request->input('title') !== (string) $post->title
+            && (!$request->filled('slug') || (string) $request->input('slug') === (string) $post->slug)
+        ) {
+            $request->merge([
+                'slug' => Slug::unique(
+                    (string) $request->input('title'),
+                    static fn (string $slug): bool => BlogPost::query()
+                        ->where('slug', $slug)
+                        ->where('id', '!=', $post->id)
+                        ->exists()
+                ),
+            ]);
+        }
+
         $videoRules = $request->hasFile('video_url')
             ? 'nullable|file|mimes:mp4,webm,mov,avi|max:204800'
             : 'nullable|string|max:2048';
@@ -183,7 +209,7 @@ class BlogPostController extends BaseController
 
         $validated = $request->validate([
             'title'     => 'string|max:255',
-            'slug'      => 'string|unique:blog_posts,slug,' . $post->id,
+            'slug'      => ['sometimes', 'required', 'string', 'max:255', Slug::validationRule(), 'unique:blog_posts,slug,' . $post->id],
             'excerpt'   => 'nullable|string',
             'content'   => 'string',
             'image_url' => $imageRules,

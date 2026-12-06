@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\Product;
 use App\Services\SeoJsonLdGenerator;
+use App\Services\SlugRedirectService;
 
 /**
  * ProductObserver
@@ -16,7 +17,10 @@ use App\Services\SeoJsonLdGenerator;
  */
 class ProductObserver
 {
-    public function __construct(protected SeoJsonLdGenerator $generator) {}
+    public function __construct(
+        protected SeoJsonLdGenerator $generator,
+        protected SlugRedirectService $slugRedirects
+    ) {}
 
     // ── Write events ──────────────────────────────────────────────────────
 
@@ -27,6 +31,12 @@ class ProductObserver
 
     public function updated(Product $product): void
     {
+        $oldSlug = (string) $product->getRawOriginal('slug');
+        if ($oldSlug !== '' && $oldSlug !== (string) $product->slug) {
+            $this->slugRedirects->renameSeoMetaIdentifier('product', $oldSlug, (string) $product->slug);
+            $this->slugRedirects->remember('product', (string) $product->id, $oldSlug, (string) $product->slug);
+        }
+
         // Reload sizes in case they changed
         $product->load('sizes');
         $this->sync($product);

@@ -142,7 +142,7 @@ export default function AdminMedias() {
               <div className="p-2">
                 <p className="text-xs font-medium truncate">{file.name}</p>
                 <p className="text-[10px] text-muted-foreground">
-                  {file.metadata?.size ? formatSize(file.metadata.size) : "—"}
+                  {file.metadata?.size ? formatSize(file.metadata.size) : null}
                 </p>
               </div>
             </div>

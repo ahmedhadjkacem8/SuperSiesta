@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Product;
+use App\Models\Categorie;
+use App\Services\HomeSeoContent;
+use App\Support\Slug;
 use App\Traits\OptimizedQuery;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -18,7 +21,17 @@ class ProductController extends BaseController
 
         // Apply filters before optimization
         if ($request->has('categorie')) {
-            $query->where('categorie', $request->categorie);
+            $categories = is_array($request->categorie)
+                ? $request->categorie
+                : explode(',', (string) $request->categorie);
+            $labels = Categorie::query()
+                ->whereIn('slug', $categories)
+                ->pluck('label', 'slug')
+                ->all();
+            $query->whereIn('categorie', array_map(
+                static fn (string $category): string => $labels[$category] ?? $category,
+                $categories
+            ));
         }
         if ($request->has('fermete')) {
             $query->where('fermete', $request->fermete);
@@ -57,9 +70,18 @@ class ProductController extends BaseController
     {
         $this->authorize('create', Product::class);
 
+        if (!$request->filled('slug')) {
+            $request->merge([
+                'slug' => Slug::unique(
+                    (string) $request->input('name', ''),
+                    static fn (string $slug): bool => Product::query()->where('slug', $slug)->exists()
+                ),
+            ]);
+        }
+
         $validated = $request->validate([
             'name'        => 'required|string|max:255',
-            'slug'        => 'required|string|unique:products',
+            'slug'        => ['required', 'string', 'max:255', Slug::validationRule(), 'unique:products'],
             'categorie'   => 'required|string',
             'fermete'     => 'required|string',
             'gamme'       => 'nullable|string',
@@ -97,9 +119,25 @@ class ProductController extends BaseController
     {
         $this->authorize('update', $product);
 
+        if (
+            $request->exists('name')
+            && (string) $request->input('name') !== (string) $product->name
+            && (!$request->filled('slug') || (string) $request->input('slug') === (string) $product->slug)
+        ) {
+            $request->merge([
+                'slug' => Slug::unique(
+                    (string) $request->input('name'),
+                    static fn (string $slug): bool => Product::query()
+                        ->where('slug', $slug)
+                        ->where('id', '!=', $product->id)
+                        ->exists()
+                ),
+            ]);
+        }
+
         $validated = $request->validate([
             'name'        => 'string|max:255',
-            'slug'        => 'string|unique:products,slug,' . $product->id,
+            'slug'        => ['sometimes', 'required', 'string', 'max:255', Slug::validationRule(), 'unique:products,slug,' . $product->id],
             'categorie'   => 'string',
             'fermete'     => 'string',
             'gamme'       => 'nullable|string',
@@ -201,6 +239,7 @@ class ProductController extends BaseController
                     ->update(['sort_order' => \Illuminate\Support\Facades\DB::raw('CASE id ' . implode(' ', $cases) . ' END')]);
             }
         });
+        HomeSeoContent::invalidateCache();
 
         return $this->sendResponse(null, 'Products reordered successfully');
     }

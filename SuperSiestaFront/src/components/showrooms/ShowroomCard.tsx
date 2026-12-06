@@ -1,5 +1,6 @@
 import { MapPin, Phone, Mail, Clock, User, ExternalLink, Calendar } from 'lucide-react';
 import { trackGAContactClick } from '@/services/analytics';
+import ImageWithEmptyState from '@/components/ImageWithEmptyState';
 
 interface Showroom {
   id: string;
@@ -42,22 +43,24 @@ export function ShowroomCard({ showroom, viewMode = 'grid', isActive = false, on
   const isList = viewMode === 'list';
   const isCompact = viewMode === 'compact';
 
-  const getOpeningDaysText = (sh: Showroom): string => {
-    if (!sh.opening_days) return 'Tous les jours';
+  const getOpeningDaysText = (sh: Showroom): string | null => {
+    if (!sh.opening_days) return null;
     let days = sh.opening_days;
     if (typeof days === 'string') {
       try {
         days = JSON.parse(days);
-      } catch (e) {
-        return 'Tous les jours';
+      } catch {
+        return null;
       }
     }
+    if (!days || typeof days !== 'object' || Array.isArray(days)) return null;
     const openDays = Object.entries(days as Record<string, boolean>)
-      .filter(([, isOpen]) => isOpen)
+      .filter(([day, isOpen]) => Boolean(isOpen) && Boolean(DAYS_FR[day]))
       .map(([day]) => DAYS_FR[day])
       .join(', ');
-    return openDays || 'Tous les jours';
+    return openDays || null;
   };
+  const openingDaysText = getOpeningDaysText(showroom);
 
   if (isCompact) {
     return (
@@ -71,8 +74,8 @@ export function ShowroomCard({ showroom, viewMode = 'grid', isActive = false, on
         {/* Image - Left side */}
         <div className="w-28 min-h-[120px] relative overflow-hidden shrink-0">
           <div className="absolute inset-0 bg-gradient-to-r from-transparent to-black/30 z-10" />
-          <img
-            src={showroom.image_url || ''}
+          <ImageWithEmptyState
+            src={showroom.image_url}
             alt={showroom.name}
             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
             referrerPolicy="no-referrer"
@@ -100,25 +103,29 @@ export function ShowroomCard({ showroom, viewMode = 'grid', isActive = false, on
 
           <div className="flex flex-col gap-1 mb-0.5 pr-8">
             <h3 className="font-black text-sm leading-tight text-foreground">{showroom.name}</h3>
-            <span className="bg-primary/10 text-primary px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest w-fit">
-              {showroom.city}
-            </span>
+            {showroom.city && (
+              <span className="bg-primary/10 text-primary px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest w-fit">
+                {showroom.city}
+              </span>
+            )}
           </div>
           <div className="space-y-1">
-            <div className="flex items-start gap-1.5 text-muted-foreground">
+            {showroom.address && <div className="flex items-start gap-1.5 text-muted-foreground">
               <MapPin className="w-3 h-3 shrink-0 mt-0.5 text-primary" />
               <span className="text-[10px] leading-snug line-clamp-2 font-medium">{showroom.address}</span>
-            </div>
+            </div>}
             {showroom.phone && (
               <div className="flex items-center gap-1.5 text-muted-foreground">
                 <Phone className="w-3 h-3 shrink-0 text-primary" />
                 <a href={`tel:${showroom.phone}`} className="hover:text-primary transition-colors text-[10px] font-bold">{showroom.phone}</a>
               </div>
             )}
-            <div className="flex items-center gap-1.5 text-muted-foreground">
-              <Clock className="w-3 h-3 shrink-0 text-primary" />
-              <span className="text-[10px] font-bold">{showroom.opening_hours_from || '09:00'} - {showroom.opening_hours_until || '19:00'}</span>
-            </div>
+            {showroom.opening_hours_from && showroom.opening_hours_until && (
+              <div className="flex items-center gap-1.5 text-muted-foreground">
+                <Clock className="w-3 h-3 shrink-0 text-primary" />
+                <span className="text-[10px] font-bold">{showroom.opening_hours_from} - {showroom.opening_hours_until}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -130,15 +137,17 @@ export function ShowroomCard({ showroom, viewMode = 'grid', isActive = false, on
       {/* Image Section */}
       <div className={`relative overflow-hidden ${isList ? 'md:w-5/12 h-72 md:h-auto shrink-0' : 'h-64 w-full'}`}>
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent z-10" />
-        <img
-          src={showroom.image_url || ''}
+        <ImageWithEmptyState
+          src={showroom.image_url}
           alt={showroom.name}
           className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 group-hover:rotate-1 transition-transform duration-700 ease-out"
           referrerPolicy="no-referrer"
         />
-        <div className="absolute top-5 left-5 bg-white/20 backdrop-blur-md px-4 py-1.5 rounded-full text-[11px] font-black uppercase text-white shadow-lg border border-white/20 z-20">
-          {showroom.city}
-        </div>
+        {showroom.city && (
+          <div className="absolute top-5 left-5 bg-white/20 backdrop-blur-md px-4 py-1.5 rounded-full text-[11px] font-black uppercase text-white shadow-lg border border-white/20 z-20">
+            {showroom.city}
+          </div>
+        )}
         {!isList && (
           <div className="absolute bottom-5 left-5 right-5 z-20">
             <h3 className="text-3xl font-black text-white drop-shadow-md leading-tight">{showroom.name}</h3>
@@ -152,12 +161,15 @@ export function ShowroomCard({ showroom, viewMode = 'grid', isActive = false, on
 
         <div className={`flex-1 ${isList ? 'grid grid-cols-1 lg:grid-cols-2 gap-8' : 'space-y-6'}`}>
           <div className="space-y-4">
-            <div className="flex items-start gap-4 text-muted-foreground group-hover:text-foreground transition-colors duration-300">
+            {(showroom.address || showroom.city) && <div className="flex items-start gap-4 text-muted-foreground group-hover:text-foreground transition-colors duration-300">
               <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                 <MapPin className="w-5 h-5 text-primary" />
               </div>
-              <span className="text-sm font-medium leading-relaxed pt-2">{showroom.address}, <span className="font-bold">{showroom.city}</span></span>
-            </div>
+              <span className="text-sm font-medium leading-relaxed pt-2">
+                {showroom.address}{showroom.address && showroom.city ? ', ' : ''}
+                {showroom.city && <span className="font-bold">{showroom.city}</span>}
+              </span>
+            </div>}
 
             {showroom.phone && (
               <div className="flex items-center gap-4 text-muted-foreground group-hover:text-foreground transition-colors duration-300">
@@ -188,20 +200,24 @@ export function ShowroomCard({ showroom, viewMode = 'grid', isActive = false, on
 
           <div className="space-y-5">
             <div className={`${!isList ? 'pt-6 border-t border-border/50' : ''}`}>
-              <div className="flex items-center gap-4 text-muted-foreground group-hover:text-foreground transition-colors duration-300 mb-4">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                   <Calendar className="w-5 h-5 text-primary" />
+              {openingDaysText && (
+                <div className="flex items-center gap-4 text-muted-foreground group-hover:text-foreground transition-colors duration-300 mb-4">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <Calendar className="w-5 h-5 text-primary" />
+                  </div>
+                  <span className="text-sm font-bold pt-1">{openingDaysText}</span>
                 </div>
-                <span className="text-sm font-bold pt-1">{getOpeningDaysText(showroom)}</span>
-              </div>
-              <div className="flex items-center gap-4 text-muted-foreground group-hover:text-foreground transition-colors duration-300">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                  <Clock className="w-5 h-5 text-primary" />
+              )}
+              {showroom.opening_hours_from && showroom.opening_hours_until && (
+                <div className="flex items-center gap-4 text-muted-foreground group-hover:text-foreground transition-colors duration-300">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="text-sm flex flex-col pt-1">
+                    <span className="font-bold">{showroom.opening_hours_from} - {showroom.opening_hours_until}</span>
+                  </div>
                 </div>
-                <div className="text-sm flex flex-col pt-1">
-                  <span className="font-bold">{showroom.opening_hours_from || '09:00'} - {showroom.opening_hours_until || '19:00'}</span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -216,7 +232,9 @@ export function ShowroomCard({ showroom, viewMode = 'grid', isActive = false, on
               </div>
               <div className="min-w-0 pr-4">
                 <div className="text-[10px] text-muted-foreground font-black uppercase tracking-widest mb-0.5">Responsable</div>
-                <div className="text-sm font-black text-foreground truncate leading-tight">{showroom.contact_person_name || 'Équipe Supersiesta'}</div>
+                {showroom.contact_person_name && (
+                  <div className="text-sm font-black text-foreground truncate leading-tight">{showroom.contact_person_name}</div>
+                )}
                 {showroom.contact_person_phone && (
                   <a 
                     href={`tel:${showroom.contact_person_phone}`} 

@@ -231,11 +231,9 @@ export default function AdminBlog() {
   };
 
   const handleSave = async () => {
-    const slug = form.slug || form.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-
     const formData = new FormData();
     formData.append("title", form.title);
-    formData.append("slug", slug);
+    if (form.slug.trim()) formData.append("slug", form.slug.trim());
     formData.append("excerpt", form.excerpt || "");
     formData.append("content", form.content || "");
     if (form.image_file) {
@@ -372,7 +370,7 @@ export default function AdminBlog() {
         <h2 className="font-bold mb-4">{editing ? "Modifier l'article" : "Nouvel article"}</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Titre" className="px-4 py-2.5 border border-border rounded-xl bg-background text-sm" />
-          <input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="Slug (auto)" className="px-4 py-2.5 border border-border rounded-xl bg-background text-sm" />
+          <input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="Slug (vide = génération automatique)" className="px-4 py-2.5 border border-border rounded-xl bg-background text-sm" />
           <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="px-4 py-2.5 border border-border rounded-xl bg-background text-sm">
             <option value="blog">Actualité</option>
             <option value="conseil">Conseil</option>
