@@ -10,7 +10,11 @@ use App\Models\Gamme;
 use App\Models\Product;
 use App\Models\SeoMeta;
 use App\Http\Controllers\SeoRenderController;
+use App\Http\Controllers\Api\SeoRouteCheckController;
 use App\Support\Slug;
+
+Route::get('/_internal/seo-route-check', SeoRouteCheckController::class)
+    ->name('seo.route-check');
 
 Route::get('/', [SeoRenderController::class, 'render'])->name('seo.home');
 

@@ -14,6 +14,7 @@ use App\Models\Showroom;
 use App\Models\Setting;
 use App\Services\ShowroomStructuredData;
 use App\Services\HomeSeoContent;
+use App\Services\SeoRouteEntityResolver;
 use App\Services\SlugRedirectService;
 use App\Support\Slug;
 use Illuminate\Http\Request;
@@ -21,6 +22,10 @@ use Illuminate\Support\Facades\Cache;
 
 class SeoRenderController extends Controller
 {
+    public function __construct(private SeoRouteEntityResolver $routeEntities)
+    {
+    }
+
     public function render(Request $request, string $slug = null)
     {
         $canonicalPath = app(SlugRedirectService::class)->canonicalPathFor($request->getRequestUri());
@@ -53,14 +58,7 @@ class SeoRenderController extends Controller
         $gamme = null;
 
         if ($routeName === 'seo.produit') {
-            $product = Product::with('sizes')
-                ->whereRaw('LOWER(slug) = ?', [mb_strtolower($slug, 'UTF-8')])
-                ->first()
-                ?? Product::with('sizes')->get()->first(
-                    static fn (Product $candidate): bool =>
-                        Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->name)
-                            === Slug::make($slug)
-                );
+            $product = $this->routeEntities->product($slug);
             abort_unless($product, 404);
             if (
                 !SeoMeta::where('page_identifier', $identifier)->exists()
@@ -69,14 +67,7 @@ class SeoRenderController extends Controller
                 $identifier = 'product_' . $product->slug;
             }
         } elseif ($routeName === 'seo.blog') {
-            $blogPost = BlogPost::published()
-                ->whereRaw('LOWER(slug) = ?', [mb_strtolower($slug, 'UTF-8')])
-                ->first()
-                ?? BlogPost::published()->get()->first(
-                    static fn (BlogPost $candidate): bool =>
-                        Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->title)
-                            === Slug::make($slug)
-                );
+            $blogPost = $this->routeEntities->blogPost($slug);
             abort_unless($blogPost, 404);
             if (
                 !SeoMeta::where('page_identifier', $identifier)->exists()
@@ -93,11 +84,7 @@ class SeoRenderController extends Controller
             $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
             $identifier = 'categorie_' . $categorySlug;
         } elseif ($routeName === 'seo.gamme') {
-            $gamme = Gamme::where('slug', $slug)->first()
-                ?? Gamme::query()->get()->first(
-                    static fn (Gamme $candidate): bool =>
-                        Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->name) === $slug
-                );
+            $gamme = $this->routeEntities->gamme($slug);
             abort_unless($gamme, 404);
             if (
                 !SeoMeta::where('page_identifier', $identifier)->exists()
