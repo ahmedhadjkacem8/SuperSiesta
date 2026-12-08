@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { CartProvider } from "@/context/CartContext";
 import { LanguageProvider, AdminLanguageProvider } from "@/context/LanguageContext";
@@ -59,8 +59,40 @@ import { getRouteMetadata } from "@/lib/routeMetadata";
 import { normalizeExistingSlug } from "@/lib/slug";
 import { useHomeSeoContent } from "@/hooks/useHomeSeoContent";
 import { useHomeSeoMeta } from "@/hooks/useHomeSeoMeta";
-import { getHomepageOgImage } from "@/lib/siteMetadata";
+import type { PublicSeoMeta } from "@/hooks/useHomeSeoMeta";
+import {
+  getHomepageOgImage,
+  getProductionSiteUrl,
+  getSchemaPageMetadata,
+  syncRouteJsonLd,
+} from "@/lib/siteMetadata";
 import { api } from "@/lib/apiClient";
+
+function getRouteSeoIdentifier(pathname: string, search: string): string | null {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const product = path.match(/^\/produit\/([^/]+)$/i);
+  if (product) return `product_${normalizeExistingSlug(product[1])}`;
+
+  const article = path.match(/^\/blog\/([^/]+)$/i);
+  if (article) return `blog_${normalizeExistingSlug(article[1])}`;
+
+  const gamme = path.match(/^\/gamme\/([^/]+)$/i);
+  if (gamme) return `gamme_${normalizeExistingSlug(gamme[1])}`;
+
+  const categoryPath = path.match(/^\/boutique\/([^/]+)$/i);
+  const categoryQuery = new URLSearchParams(search).get("categorie");
+  const category = categoryPath?.[1] || categoryQuery;
+  if (category && !category.includes(",")) {
+    return `categorie_${normalizeExistingSlug(category)}`;
+  }
+
+  if (path === "/boutique") return "boutique";
+  if (path === "/blog") return "blog";
+  if (path === "/showrooms") return "showrooms";
+  if (path === "/contact") return "contact";
+  if (path === "/a-propos") return "a-propos";
+  return null;
+}
 
 function PageViewTracker() {
   usePageViewTracking();
@@ -127,12 +159,30 @@ function RouteMetadataUpdater() {
   const isHomepage = pathname.toLowerCase() === "/";
   const cleanCategoryMatch = pathname.match(/^\/boutique\/([^/]+)\/?$/i);
   const cleanCategorySlug = cleanCategoryMatch?.[1];
+  const seoIdentifier = getRouteSeoIdentifier(pathname, search);
   const slugPath = /^\/(?:produit|blog|gamme)\/[^/]+/i.test(pathname)
     ? `${pathname}${search}`
     : null;
   const { data: homeSeoContent } = useHomeSeoContent({ enabled: isHomepage });
-  const homeSeoMeta = homeSeoContent?.meta;
   const homeSeoMetaQuery = useHomeSeoMeta({ enabled: isHomepage });
+  const routeSeoMetaQuery = useQuery<PublicSeoMeta | null>({
+    queryKey: ["seo-page", seoIdentifier],
+    queryFn: () => {
+      if (!seoIdentifier) {
+        throw new Error("Cannot request SEO metadata without a page identifier.");
+      }
+      return api.getSeoByPage<PublicSeoMeta | null>(seoIdentifier);
+    },
+    enabled: !isHomepage && Boolean(seoIdentifier),
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+  const routeSeoMeta = routeSeoMetaQuery.data?.page_identifier === seoIdentifier
+    ? routeSeoMetaQuery.data
+    : null;
+  const schemaPage = getSchemaPageMetadata(routeSeoMeta?.json_ld_data);
 
   React.useEffect(() => {
     if (!slugPath) return;
@@ -158,15 +208,24 @@ function RouteMetadataUpdater() {
       console.error("Unable to load homepage SEO metadata.", homeSeoMetaQuery.error);
     }
   }, [isHomepage, homeSeoMetaQuery.isError, homeSeoMetaQuery.error]);
+  React.useEffect(() => {
+    if (!isHomepage && seoIdentifier && routeSeoMetaQuery.isError) {
+      console.error(`Unable to load SEO metadata for ${seoIdentifier}.`, routeSeoMetaQuery.error);
+    }
+  }, [isHomepage, seoIdentifier, routeSeoMetaQuery.isError, routeSeoMetaQuery.error]);
 
   React.useEffect(() => {
     const metadataPath = cleanCategorySlug ? "/boutique" : pathname;
     const metadataSearch = cleanCategorySlug
       ? `?categorie=${encodeURIComponent(cleanCategorySlug)}`
       : search;
-    const metadata = isHomepage && homeSeoMeta
-      ? homeSeoMeta
-      : getRouteMetadata(metadataPath, metadataSearch);
+    const metadata = getRouteMetadata(metadataPath, metadataSearch, {
+      name: schemaPage.name,
+      description: isHomepage
+        ? homeSeoContent?.meta?.description
+        : schemaPage.description || routeSeoMeta?.meta_description || undefined,
+      category: schemaPage.category,
+    });
     document.title = metadata.title;
 
     const setMetaContent = (selector: string, attribute: "name" | "property", key: string, content: string) => {
@@ -181,7 +240,7 @@ function RouteMetadataUpdater() {
 
     const params = new URLSearchParams(search);
     const category = cleanCategorySlug || params.get("categorie");
-    const canonicalUrl = new URL(pathname, window.location.origin);
+    const canonicalUrl = new URL(pathname, getProductionSiteUrl());
     if (pathname.toLowerCase() === "/boutique" && category) {
       const categories = category.split(",");
       if (categories.length === 1) {
@@ -206,27 +265,53 @@ function RouteMetadataUpdater() {
     canonical.href = canonicalUrl.toString();
 
     const shareImageUrl = getHomepageOgImage(
-      isHomepage ? homeSeoMetaQuery.data?.og_image : undefined
+      isHomepage
+        ? homeSeoMetaQuery.data?.og_image
+        : routeSeoMeta?.og_image || schemaPage.image
     );
+    const breadcrumbTitle = (
+      schemaPage.name
+      || metadata.title.replace(/\s*\|\s*Super Siesta$/i, "")
+    ).replace(/\s*\|\s*Super Siesta$/i, "").trim();
     setMetaContent('meta[name="description"]', "name", "description", metadata.description);
     setMetaContent('meta[property="og:title"]', "property", "og:title", metadata.title);
     setMetaContent('meta[property="og:description"]', "property", "og:description", metadata.description);
     setMetaContent('meta[property="og:url"]', "property", "og:url", canonicalUrl.toString());
-    setMetaContent('meta[property="og:type"]', "property", "og:type", "website");
+    const segments = pathname.split("/").filter(Boolean);
+    const ogType = segments[0] === "produit"
+      ? "product"
+      : segments[0] === "blog" && segments.length > 1
+        ? "article"
+        : "website";
+    setMetaContent('meta[property="og:type"]', "property", "og:type", ogType);
     setMetaContent('meta[property="og:image"]', "property", "og:image", shareImageUrl);
     setMetaContent('meta[property="og:site_name"]', "property", "og:site_name", "Super Siesta");
-    setMetaContent('meta[property="og:locale"]', "property", "og:locale", "fr_FR");
+    setMetaContent('meta[property="og:locale"]', "property", "og:locale", "fr_TN");
     setMetaContent('meta[name="twitter:card"]', "name", "twitter:card", "summary_large_image");
     setMetaContent('meta[name="twitter:title"]', "name", "twitter:title", metadata.title);
     setMetaContent('meta[name="twitter:description"]', "name", "twitter:description", metadata.description);
     setMetaContent('meta[name="twitter:image"]', "name", "twitter:image", shareImageUrl);
+    if (!isHomepage) {
+      syncRouteJsonLd(
+        document,
+        routeSeoMeta?.json_ld_data,
+        pathname,
+        canonicalUrl.toString(),
+        breadcrumbTitle
+      );
+    }
   }, [
     pathname,
     search,
     isHomepage,
     cleanCategorySlug,
-    homeSeoMeta,
     homeSeoMetaQuery.data?.og_image,
+    homeSeoContent?.meta?.description,
+    routeSeoMeta,
+    schemaPage.name,
+    schemaPage.description,
+    schemaPage.category,
+    schemaPage.image,
   ]);
 
   return null;

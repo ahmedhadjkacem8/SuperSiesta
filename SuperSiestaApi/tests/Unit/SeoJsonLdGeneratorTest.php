@@ -9,7 +9,7 @@ use Tests\TestCase;
 
 class SeoJsonLdGeneratorTest extends TestCase
 {
-    public function test_product_offers_use_tunisian_currency_and_market_copy(): void
+    public function test_product_offers_use_real_tunisian_price_without_invented_stock(): void
     {
         $product = new Product();
         $product->id = 'product-test';
@@ -24,9 +24,31 @@ class SeoJsonLdGeneratorTest extends TestCase
         $meta = $generator->generateMetaFields($product, 'Product');
 
         $this->assertSame('TND', $jsonLd['offers']['priceCurrency']);
-        $this->assertStringContainsString('450 TND', $meta['meta_title']);
-        $this->assertStringContainsString('Tunisie', $meta['meta_description']);
+        $this->assertSame('450', $jsonLd['offers']['price']);
+        $this->assertArrayNotHasKey('availability', $jsonLd['offers']);
+        $this->assertSame('Super Siesta', $jsonLd['brand']['name']);
+        $this->assertGreaterThanOrEqual(50, mb_strlen($meta['meta_title']));
+        $this->assertLessThanOrEqual(60, mb_strlen($meta['meta_title']));
+        $this->assertGreaterThanOrEqual(120, mb_strlen($meta['meta_description']));
+        $this->assertLessThanOrEqual(155, mb_strlen($meta['meta_description']));
         $this->assertStringContainsString('Tunisie', $meta['meta_keywords']);
+    }
+
+    public function test_product_schema_omits_zero_prices_and_fake_reviews(): void
+    {
+        $product = new Product();
+        $product->id = 'product-without-valid-price';
+        $product->name = 'Oreiller test';
+        $product->slug = 'oreiller-test';
+        $product->setRelation('sizes', collect([
+            (object) ['label' => 'Standard', 'price' => 0],
+        ]));
+
+        $jsonLd = (new SeoJsonLdGenerator())->generateJsonLd($product, 'Product', 'product-test');
+
+        $this->assertArrayNotHasKey('offers', $jsonLd);
+        $this->assertArrayNotHasKey('aggregateRating', $jsonLd);
+        $this->assertArrayNotHasKey('review', $jsonLd);
     }
 
     public function test_article_author_is_the_super_siesta_organization(): void
@@ -49,6 +71,20 @@ class SeoJsonLdGeneratorTest extends TestCase
             '@type' => 'Organization',
             'name' => 'Super Siesta',
         ], $jsonLd['author']);
+        $this->assertArrayNotHasKey('datePublished', $jsonLd);
+        $this->assertArrayNotHasKey('dateModified', $jsonLd);
+    }
+
+    public function test_organization_schema_uses_approved_brand_without_an_unresolved_email(): void
+    {
+        config(['app.name' => 'A Different Application Name']);
+
+        $jsonLd = (new SeoJsonLdGenerator())->generateJsonLd((object) [], 'Organization', 'home');
+
+        $this->assertSame('Super Siesta', $jsonLd['name']);
+        $this->assertSame('https://siestaofficiel.com', $jsonLd['url']);
+        $this->assertArrayNotHasKey('email', $jsonLd);
+        $this->assertArrayNotHasKey('email', $jsonLd['contactPoint']);
     }
 
     public function test_gamme_collection_schema_uses_its_public_route_and_name(): void
@@ -64,7 +100,10 @@ class SeoJsonLdGeneratorTest extends TestCase
 
         $this->assertSame('Collection Confort | Super Siesta', $jsonLd['name']);
         $this->assertStringEndsWith('/gamme/collection-confort', $jsonLd['url']);
-        $this->assertSame('Collection Confort — Collection Super Siesta', $meta['meta_title']);
+        $this->assertGreaterThanOrEqual(50, mb_strlen($meta['meta_title']));
+        $this->assertLessThanOrEqual(60, mb_strlen($meta['meta_title']));
+        $this->assertGreaterThanOrEqual(120, mb_strlen($meta['meta_description']));
+        $this->assertLessThanOrEqual(155, mb_strlen($meta['meta_description']));
     }
 
     public function test_showroom_schema_uses_tunisia_country_code(): void

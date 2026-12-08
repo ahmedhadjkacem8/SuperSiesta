@@ -268,7 +268,7 @@ export default function Index() {
   const [reviewsPageIndex, setReviewsPageIndex] = useState(0);
   const [expandedReviews, setExpandedReviews] = useState<number[]>([]);
   const [gammes, setGammes] = useState<any[]>([]);
-  const [categories, setCategories] = useState<{ id: string, label: string, slug: string, image: string | null, description: string | null, color: string | null, text_color: string | null }[]>([]);
+  const [categories, setCategories] = useState<{ id: string, label: string, slug?: string | null, image: string | null, description: string | null, color: string | null, text_color: string | null }[]>([]);
   const [dynamicReviews, setDynamicReviews] = useState<any[]>([]);
   const [averageRating, setAverageRating] = useState<number | null>(null);
   const [newsletterEmail, setNewsletterEmail] = useState("");
@@ -1050,7 +1050,7 @@ return (
                 key={c.id}
                 variants={fadeInUp}
                 whileHover={{ y: -5, scale: 1.02 }}
-                onClick={() => navigate(`/boutique?categorie=${c.slug}`)}
+                onClick={() => navigate(`/boutique?categorie=${encodeURIComponent(c.slug?.trim() || c.label)}`)}
                 className={`rounded-2xl p-6 text-center shadow-sm hover:shadow-xl transition-all group relative overflow-hidden flex flex-col items-center justify-center min-h-[160px] ${
                   categories.length > 5 ? 'min-w-[240px] max-w-[260px] snap-center shrink-0 flex-1' : 'w-full'
                 }`}

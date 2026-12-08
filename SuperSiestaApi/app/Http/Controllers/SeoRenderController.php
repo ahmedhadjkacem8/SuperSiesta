@@ -135,8 +135,8 @@ class SeoRenderController extends Controller
             default       => 'website',
         };
 
-        $frontUrl = rtrim(env('FRONTEND_URL', $request->getSchemeAndHttpHost()), '/');
         $productionSiteUrl = $this->productionFrontendUrl();
+        $frontUrl = $productionSiteUrl;
 
         // Cache court (5 min) pour éviter une requête DB à chaque hit de bot
         $seo = Cache::remember("seo_render:{$identifier}", 300, function () use ($identifier) {
@@ -178,7 +178,7 @@ class SeoRenderController extends Controller
         }
         $fallbackDescription = mb_substr($fallbackDescription, 0, 160);
         $fallbackImage = match ($routeName) {
-            'seo.home' => '/images/TopRelax-1.jpg',
+            'seo.home' => '/images/super-siesta-og.png',
             'seo.produit' => $product->image,
             'seo.blog' => $blogPost->image_url,
             'seo.categorie' => $category->image,
@@ -189,9 +189,9 @@ class SeoRenderController extends Controller
         $title       = $seo?->meta_title ?: $seo?->og_title ?: $seo?->page_label ?: $fallbackTitle;
         $description = $seo?->meta_description ?: $seo?->og_description ?: $fallbackDescription;
         $adminOgImage = is_string($seo?->og_image) ? trim($seo->og_image) : '';
-        $image       = $adminOgImage !== '' ? $adminOgImage : ($fallbackImage ?: '/default-og-image.jpg');
+        $image       = $adminOgImage !== '' ? $adminOgImage : ($fallbackImage ?: '/images/super-siesta-og.png');
         $ogType      = $seo?->og_type ?? $defaultOgType;
-        $ogLocale    = $seo?->og_locale ?? 'fr_FR';
+        $ogLocale    = 'fr_TN';
         $robots      = $seo?->meta_robots ?? 'index, follow';
 
         $url      = $frontUrl . $request->getPathInfo();
@@ -230,6 +230,16 @@ class SeoRenderController extends Controller
             $bodyContent = '<main><h1>' . e($fallbackTitle) . '</h1><p>' . e($fallbackDescription) . '</p></main>';
         }
 
+        $title = $this->pageSeoTitle($routeName, $product, $category, $gamme, $blogPost);
+        $description = $this->pageSeoDescription(
+            $routeName,
+            $description,
+            $product,
+            $category,
+            $gamme,
+            $blogPost
+        );
+
         // Bug fix : og_image / twitter_image stockés en base sont souvent des chemins
         // relatifs ("/storage/seo/xxx.jpg") — Facebook/Twitter exigent une URL absolue.
         $image = $this->absoluteOgImageUrl($productionSiteUrl, $image) ?? $image;
@@ -249,10 +259,12 @@ class SeoRenderController extends Controller
         // multiple physical locations from a single page.
         // ──────────────────────────────────────────────────────────────────
         $jsonLdScript = '';
-        $adminJsonLd = $seo?->json_ld_data;
+        $adminJsonLd = $this->normalizeJsonLdData($seo?->json_ld_data, $productionSiteUrl);
         $hasAdminJsonLd = is_array($adminJsonLd) && $adminJsonLd !== [];
+        $pageJsonLd = null;
 
         if ($routeName === 'seo.home' && $hasAdminJsonLd) {
+            $pageJsonLd = $adminJsonLd;
             $jsonLd = json_encode(
                 $adminJsonLd,
                 JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
@@ -281,6 +293,7 @@ class SeoRenderController extends Controller
                     ],
                 ],
             ];
+            $pageJsonLd = $homepageJsonLd;
             $homepageJson = json_encode(
                 $homepageJsonLd,
                 JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
@@ -292,8 +305,9 @@ class SeoRenderController extends Controller
         } elseif ($routeName === 'seo.showrooms') {
             $jsonLdScript = $this->buildShowroomsJsonLd($frontUrl);
         } elseif ($seo && $seo->json_ld_data && !$this->containsFaqPageSchema($seo->json_ld_data)) {
+            $pageJsonLd = $adminJsonLd;
             $jsonLd = json_encode(
-                $seo->json_ld_data,
+                $pageJsonLd,
                 JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
             );
             $jsonLdScript = "<script type=\"application/ld+json\" data-seo-jsonld-source=\"seo-meta\">{$jsonLd}</script>";
@@ -326,6 +340,37 @@ class SeoRenderController extends Controller
             $jsonLdScript .= "<script type=\"application/ld+json\">{$faqJson}</script>";
         }
 
+        $entityJsonLd = $this->pageEntityJsonLd(
+            $identifier,
+            $product,
+            $category,
+            $blogPost,
+            $gamme
+        );
+        if ($entityJsonLd !== null && !$this->containsJsonLdType($pageJsonLd, (string) ($entityJsonLd['@type'] ?? ''))) {
+            $entityJsonLd = $this->normalizeJsonLdData($entityJsonLd, $productionSiteUrl);
+            $entityJson = json_encode(
+                $entityJsonLd,
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+            );
+            if ($entityJson === false) {
+                throw new \RuntimeException('Unable to encode entity structured data.');
+            }
+            $jsonLdScript .= "<script type=\"application/ld+json\" data-seo-jsonld-source=\"entity\">{$entityJson}</script>";
+            $pageJsonLd = $this->mergeJsonLdData($pageJsonLd, $entityJsonLd);
+        }
+
+        $jsonLdScript .= $this->buildCommonJsonLdScript(
+            $productionSiteUrl,
+            $routeName,
+            $category,
+            $product,
+            $blogPost,
+            $gamme,
+            $title,
+            $pageJsonLd
+        );
+
         $html = <<<HTML
 <!DOCTYPE html>
 <html lang="fr">
@@ -341,8 +386,6 @@ class SeoRenderController extends Controller
     <meta property="og:title" content="{$title}" />
     <meta property="og:description" content="{$description}" />
     <meta property="og:image" content="{$image}" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
     <meta property="og:url" content="{$url}" />
     <meta property="og:type" content="{$ogType}" />
     <meta property="og:locale" content="{$ogLocale}" />
@@ -687,10 +730,400 @@ HTML;
             ($parts['scheme'] ?? '') === 'https'
             && in_array($host, ['siestaofficiel.com', 'www.siestaofficiel.com'], true)
         ) {
-            return 'https://' . $host;
+            return 'https://siestaofficiel.com';
         }
 
-        return 'https://www.siestaofficiel.com';
+        return 'https://siestaofficiel.com';
+    }
+
+    private function pageSeoTitle(
+        string $routeName,
+        ?Product $product,
+        ?Categorie $category,
+        ?Gamme $gamme,
+        ?BlogPost $blogPost
+    ): string {
+        $brandSuffix = ' | Super Siesta';
+        $core = match ($routeName) {
+            'seo.home' => 'Matelas et literie en Tunisie : modèles',
+            'seo.boutique' => $category
+                ? $category->label . ' en Tunisie : modèles et prix'
+                : 'Boutique de matelas et literie en Tunisie',
+            'seo.categorie' => $category
+                ? $category->label . ' en Tunisie : modèles et prix'
+                : 'Matelas et literie en Tunisie',
+            'seo.produit' => $this->productTitleCore($product),
+            'seo.gamme' => 'Gamme ' . ($gamme?->name ?? 'matelas') . ' en Tunisie',
+            'seo.blog' => $blogPost?->title ?? 'Conseils sur la literie',
+            'seo.blog_index' => 'Conseils literie et sommeil en Tunisie',
+            'seo.showrooms' => 'Showrooms Super Siesta en Tunisie : adresses',
+            'seo.about' => 'Notre histoire et savoir-faire en literie',
+            'seo.contact' => 'Contact et conseils literie en Tunisie',
+            default => 'Informations sur la literie en Tunisie',
+        };
+
+        return $this->fitSeoTitle($core, $brandSuffix);
+    }
+
+    private function productTitleCore(?Product $product): string
+    {
+        if (!$product) {
+            return 'Matelas en Tunisie';
+        }
+
+        $name = trim((string) $product->name);
+        $category = trim((string) $product->categorie);
+        $category = preg_replace('/^matelas(?:\s+|$)/iu', '', $category) ?? $category;
+
+        if ($category !== '') {
+            $name = preg_replace('/^matelas\s+/iu', '', $name) ?? $name;
+            $name = preg_replace('/[\s,|–-]*' . preg_quote($category, '/') . '$/iu', '', $name) ?? $name;
+        }
+
+        $name = trim($name, " \t\n\r\0\x0B-|–");
+        $type = $category !== '' ? "Matelas {$category} en Tunisie" : 'Matelas en Tunisie';
+
+        $core = $name === '' ? $type : "{$name} | {$type}";
+        if (mb_strlen($core, 'UTF-8') < 35) {
+            $core .= ' : caractéristiques et dimensions';
+        }
+
+        return $core;
+    }
+
+    private function fitSeoTitle(string $core, string $suffix): string
+    {
+        $core = trim(preg_replace('/\s+/u', ' ', $core) ?? $core);
+        $maxCoreLength = 60 - mb_strlen($suffix, 'UTF-8');
+
+        if (mb_strlen($core, 'UTF-8') < 35) {
+            $core .= ' : matelas et literie en Tunisie';
+        }
+
+        if (mb_strlen($core, 'UTF-8') > $maxCoreLength) {
+            $core = $this->truncateSeoText($core, $maxCoreLength);
+            if (mb_strlen($core, 'UTF-8') < 35) {
+                $core = mb_substr($core, 0, 35, 'UTF-8');
+            }
+        }
+
+        return $core . $suffix;
+    }
+
+    private function pageSeoDescription(
+        string $routeName,
+        string $description,
+        ?Product $product,
+        ?Categorie $category,
+        ?Gamme $gamme,
+        ?BlogPost $blogPost
+    ): string {
+        $source = $this->homePlainText($description);
+        $subject = match ($routeName) {
+            'seo.produit' => (string) ($product?->name ?? 'Matelas'),
+            'seo.categorie', 'seo.boutique' => (string) ($category?->label ?? 'Boutique de literie'),
+            'seo.gamme' => (string) ($gamme?->name ?? 'Matelas'),
+            'seo.blog' => (string) ($blogPost?->title ?? 'Article de literie'),
+            'seo.blog_index' => 'Conseils literie et sommeil',
+            'seo.showrooms' => 'Showrooms Super Siesta',
+            'seo.about' => 'À propos de Super Siesta',
+            'seo.contact' => 'Contact Super Siesta',
+            'seo.home' => 'Super Siesta',
+            default => 'Literie Super Siesta',
+        };
+
+        if ($source === '') {
+            $source = "Découvrez {$subject} chez Super Siesta.";
+        } elseif (mb_stripos($source, $subject, 0, 'UTF-8') !== 0) {
+            $source = $subject . ' : ' . $source;
+        }
+
+        if (mb_strlen($source, 'UTF-8') < 120) {
+            $source .= match ($routeName) {
+                'seo.produit' => ' Consultez les caractéristiques et dimensions indiquées sur cette fiche produit.',
+                'seo.categorie', 'seo.boutique' => ' Parcourez les modèles associés et consultez les informations de chaque fiche.',
+                'seo.gamme' => ' Consultez les produits associés et les caractéristiques indiquées pour cette gamme.',
+                'seo.blog' => ' Retrouvez dans cet article les informations et conseils présentés sur la literie.',
+                'seo.blog_index' => ' Parcourez les articles publiés et les informations qu’ils présentent sur la literie.',
+                'seo.showrooms' => ' Consultez les coordonnées et informations affichées pour chaque showroom.',
+                'seo.about' => ' Retrouvez sur cette page les informations présentées sur l’entreprise et ses activités.',
+                'seo.contact' => ' Retrouvez sur cette page les coordonnées et moyens de contact disponibles.',
+                default => ' Découvrez les informations et les produits présentés sur cette page.',
+            };
+        }
+
+        if (mb_strlen($source, 'UTF-8') < 120) {
+            $source .= ' Les détails disponibles sont présentés dans le contenu de cette page.';
+        }
+
+        if (mb_strlen($source, 'UTF-8') > 155) {
+            $source = $this->truncateSeoText($source, 155);
+        }
+
+        return $source;
+    }
+
+    private function truncateSeoText(string $value, int $maxLength): string
+    {
+        $truncated = mb_substr($value, 0, $maxLength, 'UTF-8');
+        $lastSpace = mb_strrpos($truncated, ' ', 0, 'UTF-8');
+
+        if ($lastSpace !== false && $lastSpace >= (int) floor($maxLength * 0.7)) {
+            $truncated = mb_substr($truncated, 0, $lastSpace, 'UTF-8');
+        }
+
+        return rtrim($truncated, " \t\n\r\0\x0B,;:-");
+    }
+
+    private function buildCommonJsonLdScript(
+        string $siteUrl,
+        string $routeName,
+        ?Categorie $category,
+        ?Product $product,
+        ?BlogPost $blogPost,
+        ?Gamme $gamme,
+        string $pageTitle,
+        mixed $existingJsonLd
+    ): string {
+        $schemas = [];
+        if (!$this->containsJsonLdType($existingJsonLd, 'Organization')) {
+            $schemas[] = [
+                '@type' => 'Organization',
+                '@id' => $siteUrl . '/#organization',
+                'name' => 'Super Siesta',
+                'url' => $siteUrl . '/',
+                'logo' => [
+                    '@type' => 'ImageObject',
+                    'url' => $siteUrl . '/images/logo.png',
+                ],
+            ];
+        }
+
+        if (!$this->containsJsonLdType($existingJsonLd, 'WebSite')) {
+            $schemas[] = [
+                '@type' => 'WebSite',
+                '@id' => $siteUrl . '/#website',
+                'name' => 'Super Siesta',
+                'url' => $siteUrl . '/',
+                'publisher' => ['@id' => $siteUrl . '/#organization'],
+            ];
+        }
+
+        $breadcrumbs = $this->buildBreadcrumbSchema(
+            $siteUrl,
+            $routeName,
+            $category,
+            $product,
+            $blogPost,
+            $gamme,
+            $pageTitle
+        );
+        if ($breadcrumbs !== null && !$this->containsJsonLdType($existingJsonLd, 'BreadcrumbList')) {
+            $schemas[] = $breadcrumbs;
+        }
+
+        if ($schemas === []) {
+            return '';
+        }
+
+        $json = json_encode(
+            ['@context' => 'https://schema.org', '@graph' => $schemas],
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+        );
+        if ($json === false) {
+            throw new \RuntimeException('Unable to encode common SEO structured data.');
+        }
+
+        return "<script type=\"application/ld+json\" data-seo-jsonld-source=\"common\">{$json}</script>";
+    }
+
+    private function pageEntityJsonLd(
+        string $identifier,
+        ?Product $product,
+        ?Categorie $category,
+        ?BlogPost $blogPost,
+        ?Gamme $gamme
+    ): ?array {
+        $generator = app(\App\Services\SeoJsonLdGenerator::class);
+
+        if ($product) {
+            return $generator->generateJsonLd($product, 'Product', $identifier);
+        }
+        if ($category) {
+            return $generator->generateJsonLd($category, 'CollectionPage', $identifier);
+        }
+        if ($blogPost) {
+            return $generator->generateJsonLd($blogPost, 'Article', $identifier);
+        }
+        if ($gamme) {
+            return $generator->generateJsonLd($gamme, 'CollectionPage', $identifier);
+        }
+
+        return null;
+    }
+
+    private function mergeJsonLdData(mixed $existing, array $newSchema): array
+    {
+        if (!is_array($existing) || $existing === []) {
+            return $newSchema;
+        }
+
+        if (isset($existing['@graph']) && is_array($existing['@graph'])) {
+            $existing['@graph'][] = $newSchema;
+            return $existing;
+        }
+
+        return [
+            '@context' => 'https://schema.org',
+            '@graph' => [$existing, $newSchema],
+        ];
+    }
+
+    private function buildBreadcrumbSchema(
+        string $siteUrl,
+        string $routeName,
+        ?Categorie $category,
+        ?Product $product,
+        ?BlogPost $blogPost,
+        ?Gamme $gamme,
+        string $pageTitle
+    ): ?array {
+        if ($routeName === 'seo.home') {
+            return null;
+        }
+
+        $items = [['name' => 'Accueil', 'url' => $siteUrl . '/']];
+        if ($routeName === 'seo.produit') {
+            $items[] = ['name' => 'Boutique', 'url' => $siteUrl . '/boutique'];
+            $items[] = ['name' => $product?->name ?? 'Produit', 'url' => $siteUrl . '/produit/' . Slug::normalizeExisting((string) $product?->slug, (string) $product?->name)];
+        } elseif ($category) {
+            $items[] = ['name' => 'Boutique', 'url' => $siteUrl . '/boutique'];
+            $items[] = ['name' => $category->label, 'url' => $siteUrl . '/boutique/' . $this->categorySlug($category)];
+        } elseif ($routeName === 'seo.blog') {
+            $items[] = ['name' => 'Blog', 'url' => $siteUrl . '/blog'];
+            $items[] = ['name' => $blogPost?->title ?? $pageTitle, 'url' => $siteUrl . '/blog/' . (string) $blogPost?->slug];
+        } elseif ($routeName === 'seo.gamme') {
+            $items[] = ['name' => $gamme?->name ?? $pageTitle, 'url' => $siteUrl . '/gamme/' . Slug::normalizeExisting((string) $gamme?->slug, (string) $gamme?->name)];
+        } else {
+            $label = match ($routeName) {
+                'seo.boutique' => 'Boutique',
+                'seo.blog_index' => 'Blog',
+                'seo.showrooms' => 'Showrooms',
+                'seo.about' => 'À propos',
+                'seo.contact' => 'Contact',
+                default => $pageTitle,
+            };
+            $path = match ($routeName) {
+                'seo.boutique' => '/boutique',
+                'seo.blog_index' => '/blog',
+                'seo.showrooms' => '/showrooms',
+                'seo.about' => '/a-propos',
+                'seo.contact' => '/contact',
+                default => '/',
+            };
+            $items[] = ['name' => $label, 'url' => $siteUrl . $path];
+        }
+
+        $listItems = [];
+        foreach ($items as $index => $item) {
+            $listItems[] = [
+                '@type' => 'ListItem',
+                'position' => $index + 1,
+                'name' => $item['name'],
+                'item' => $item['url'],
+            ];
+        }
+
+        return [
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => $listItems,
+        ];
+    }
+
+    private function containsJsonLdType(mixed $data, string $type): bool
+    {
+        if (!is_array($data)) {
+            return false;
+        }
+
+        $types = $data['@type'] ?? [];
+        if (is_string($types) && $types === $type) {
+            return true;
+        }
+        if (is_array($types) && in_array($type, $types, true)) {
+            return true;
+        }
+
+        foreach ($data as $value) {
+            if ($this->containsJsonLdType($value, $type)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function normalizeJsonLdData(mixed $data, ?string $siteUrl = null): mixed
+    {
+        if (!is_array($data)) {
+            return $data;
+        }
+
+        $types = $data['@type'] ?? [];
+        $types = is_string($types) ? [$types] : (is_array($types) ? $types : []);
+        if (array_intersect($types, ['Organization', 'Brand', 'WebSite'])) {
+            $data['name'] = 'Super Siesta';
+        }
+        if (array_intersect($types, ['Organization', 'ContactPoint'])) {
+            unset($data['email']);
+        }
+        if (in_array('Product', $types, true)) {
+            unset($data['aggregateRating'], $data['review']);
+        }
+        if (in_array('Offer', $types, true)) {
+            unset($data['availability'], $data['priceValidUntil']);
+            if (!isset($data['price']) || !is_numeric($data['price']) || (float) $data['price'] <= 0) {
+                return null;
+            }
+            $data['priceCurrency'] = 'TND';
+            $data['seller'] ??= [
+                '@type' => 'Organization',
+                'name' => 'Super Siesta',
+                'url' => 'https://siestaofficiel.com/',
+            ];
+        }
+
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['image', 'logo'], true) && is_string($value)) {
+                $value = $this->absoluteOgImageUrl($siteUrl ?? 'https://siestaofficiel.com', $value);
+            } elseif (
+                in_array($key, ['url', '@id'], true)
+                && is_string($value)
+                && $this->isCanonicalSiteUrl($value)
+            ) {
+                $parts = parse_url($value);
+                $value = ($siteUrl ?? 'https://siestaofficiel.com')
+                    . ($parts['path'] ?? '/')
+                    . (isset($parts['fragment']) ? '#' . $parts['fragment'] : '');
+            }
+
+            $normalized = $this->normalizeJsonLdData($value, $siteUrl);
+            if ($normalized === null) {
+                unset($data[$key]);
+            } else {
+                $data[$key] = $normalized;
+            }
+        }
+
+        return $data;
+    }
+
+    private function isCanonicalSiteUrl(string $value): bool
+    {
+        $host = strtolower((string) parse_url($value, PHP_URL_HOST));
+        return $host === 'siestaofficiel.com'
+            || $host === 'www.siestaofficiel.com'
+            || str_ends_with($host, '.siestaofficiel.com');
     }
 
     private function containsFaqPageSchema(mixed $data): bool

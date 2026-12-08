@@ -390,11 +390,8 @@ class SeoRenderControllerTest extends TestCase
 
         $this->assertSame(1, preg_match_all('/<h1\b/i', $html));
         $this->assertStringContainsString('<h1>Matelas en Tunisie – Super Siesta Officiel</h1>', $html);
-        $this->assertStringContainsString('<title>Matelas en Tunisie | Super Siesta Officiel</title>', $html);
-        $this->assertStringContainsString(
-            'name="description" content="Découvrez les matelas orthopédiques, ortho-médicaux et ergonomiques Super Siesta en Tunisie. Consultez nos prix."',
-            $html
-        );
+        $this->assertStringContainsString('<title>Matelas et literie en Tunisie : modèles | Super Siesta</title>', $html);
+        $this->assertSeoMetadataLengths($html);
         $resolvedFaq = app(HomeSeoContent::class)->resolve()['faq'];
         $this->assertSame(count($resolvedFaq), preg_match_all('/<details>/', $html));
 
@@ -403,6 +400,27 @@ class SeoRenderControllerTest extends TestCase
         $this->assertIsArray($faqSchema);
         $this->assertSame($resolvedFaq, $this->faqEntriesFromSchema($faqSchema));
         $this->assertSame($resolvedFaq, $this->visibleFaqFromHtml($html));
+    }
+
+    public function test_static_templates_have_unique_metadata_and_shared_site_schemas(): void
+    {
+        $routes = ['/', '/boutique', '/blog', '/contact', '/a-propos', '/showrooms'];
+        $titles = [];
+
+        foreach ($routes as $route) {
+            $html = $this->get($route)->assertOk()->getContent();
+            $this->assertSeoMetadataLengths($html);
+            preg_match('/<title>(.*?)<\/title>/s', $html, $titleMatch);
+            $titles[] = html_entity_decode($titleMatch[1] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+            $this->assertStringContainsString('"@type":"Organization"', $html);
+            $this->assertStringContainsString('"@type":"WebSite"', $html);
+            if ($route !== '/') {
+                $this->assertStringContainsString('"@type":"BreadcrumbList"', $html);
+            }
+        }
+
+        $this->assertCount(count($titles), array_unique($titles));
     }
 
     public function test_homepage_uses_one_production_domain_organization_website_fallback(): void
@@ -419,7 +437,7 @@ class SeoRenderControllerTest extends TestCase
         $this->assertSame(1, preg_match_all('/"@type":"Organization"/', $html));
         $this->assertSame(1, preg_match_all('/"@type":"WebSite"/', $html));
         $this->assertStringContainsString(
-            '<meta property="og:image" content="https://www.siestaofficiel.com/images/TopRelax-1.jpg" />',
+            '<meta property="og:image" content="https://siestaofficiel.com/images/super-siesta-og.png" />',
             $html
         );
         preg_match(
@@ -427,7 +445,7 @@ class SeoRenderControllerTest extends TestCase
             $html,
             $schemaMatch
         );
-        $this->assertStringContainsString('https://www.siestaofficiel.com/images/logo.png', $schemaMatch[1] ?? '');
+        $this->assertStringContainsString('https://siestaofficiel.com/images/logo.png', $schemaMatch[1] ?? '');
         $this->assertStringNotContainsString('localhost', $schemaMatch[1] ?? '');
     }
 
@@ -450,15 +468,12 @@ class SeoRenderControllerTest extends TestCase
 
         $html = $this->get('/')->assertOk()->getContent();
 
-        $this->assertStringContainsString(
-            '<meta property="og:image" content="https://www.siestaofficiel.com/storage/seo/admin-share.webp" />',
-            $html
-        );
+        $this->assertStringContainsString('<meta property="og:image" content="https://siestaofficiel.com/storage/seo/admin-share.webp" />', $html);
         $this->assertSame(
             1,
             preg_match_all('/<script\b(?=[^>]*data-seo-jsonld-source="seo-meta")/i', $html)
         );
-        $this->assertSame(1, preg_match_all('/<script\b(?=[^>]*type="application\/ld\+json")/i', $html));
+        $this->assertSame(2, preg_match_all('/<script\b(?=[^>]*type="application\/ld\+json")/i', $html));
         $this->assertStringContainsString('Schema administrateur', $html);
         $this->assertStringNotContainsString('homepage-fallback', $html);
         preg_match(
@@ -471,6 +486,7 @@ class SeoRenderControllerTest extends TestCase
 
         $this->getJson('/api/seo/page/home')
             ->assertOk()
+            ->assertJsonPath('page_identifier', 'home')
             ->assertJsonPath('og_image', 'http://localhost:8000/storage/seo/admin-share.webp')
             ->assertJsonPath('json_ld_data.@type', 'CustomSchema');
     }
@@ -785,8 +801,7 @@ class SeoRenderControllerTest extends TestCase
 
         $response = $this->get('/boutique?categorie=' . $slug)
             ->assertOk()
-            ->assertSee('<title>Matelas Premium | Super Siesta</title>', false)
-            ->assertSee('name="description" content="Découvrez notre catégorie de matelas premium."', false)
+            ->assertSee('<title>Premium Comfort en Tunisie : modèles et prix | Super Siesta</title>', false)
             ->assertSee('<h1>' . $label . '</h1>', false)
             ->assertSee('Une sélection confortable pour mieux dormir.', false)
             ->assertSee('<a href="/produit/matelas-confort-test">Matelas Confort</a>', false)
@@ -801,6 +816,7 @@ class SeoRenderControllerTest extends TestCase
         $canonical = html_entity_decode($canonicalMatch[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $this->assertStringEndsWith('/boutique/' . $slug, $canonical);
         $response->assertSee('<meta property="og:url" content="' . e($canonical) . '" />', false);
+        $this->assertSeoMetadataLengths($response->getContent());
 
         $sitemap = $this->get('/sitemap.xml')->assertOk();
         $sitemap->assertSee('/boutique?categorie=' . $slug)
@@ -907,13 +923,20 @@ class SeoRenderControllerTest extends TestCase
 
         $response = $this->get('/produit/matelas-ortho-test')->assertOk();
 
-        $response->assertSee('<title>Matelas Ortho Test | Super Siesta</title>', false)
-            ->assertSee('<h1>Matelas Ortho Test</h1>', false)
+        $html = $response->getContent();
+        $response->assertSee('<h1>Matelas Ortho Test</h1>', false)
+            ->assertSee('<title>Matelas Ortho Test | Matelas en Tunisie | Super Siesta</title>', false)
             ->assertSee('Soutien confortable pour le sommeil.')
             ->assertSee('160 x 200')
             ->assertSee('729,500 DT')
             ->assertSee('alt="Matelas Ortho Test"', false)
             ->assertSee('og:image', false);
+        $this->assertStringContainsString('"@type":"Product"', $html);
+        $this->assertStringContainsString('"priceCurrency":"TND","price":"729.50"', $html);
+        $this->assertStringNotContainsString('"availability"', $html);
+        $this->assertStringContainsString('"@type":"BreadcrumbList"', $html);
+        $this->assertStringNotContainsString('http://localhost:8080', $html);
+        $this->assertSeoMetadataLengths($html);
     }
 
     public function test_all_normalized_product_slugs_are_used_as_canonical_urls(): void
@@ -1028,6 +1051,7 @@ class SeoRenderControllerTest extends TestCase
         Cache::forget('seo_render:blog_choisir-son-matelas');
 
         $response = $this->get('/blog/choisir-son-matelas')->assertOk();
+        $html = $response->getContent();
 
         $response->assertSee('<h1>Bien choisir son matelas</h1>', false)
             ->assertSee('Premier paragraphe.')
@@ -1035,6 +1059,10 @@ class SeoRenderControllerTest extends TestCase
             ->assertSee('Auteur : Super Siesta')
             ->assertSee('<time datetime="' . $publishedAt->toDateString() . '">', false)
             ->assertSee('alt="Bien choisir son matelas"', false);
+        $this->assertStringContainsString('"@type":"Article"', $html);
+        $this->assertStringContainsString('"datePublished":"' . $publishedAt->toIso8601String() . '"', $html);
+        $this->assertStringContainsString('"@type":"BreadcrumbList"', $html);
+        $this->assertSeoMetadataLengths($html);
     }
 
     public function test_category_and_gamme_slug_routes_render_entity_fallback_content(): void
@@ -1063,17 +1091,23 @@ class SeoRenderControllerTest extends TestCase
             ->assertStatus(301)
             ->assertRedirect('/boutique?categorie=literie-premium');
 
-        $this->get('/boutique?categorie=literie-premium')
+        $categoryHtml = $this->get('/boutique?categorie=literie-premium')
             ->assertOk()
-            ->assertSee('<title>Literie Premium | Super Siesta</title>', false)
+            ->assertSee('<title>Literie Premium en Tunisie : modèles et prix | Super Siesta</title>', false)
             ->assertSee('<h1>Literie Premium</h1>', false)
-            ->assertSee('Une sélection de literie premium.');
+            ->assertSee('Une sélection de literie premium.')
+            ->getContent();
+        $this->assertStringContainsString('"@type":"CollectionPage"', $categoryHtml);
+        $this->assertSeoMetadataLengths($categoryHtml);
 
-        $this->get('/gamme/collection-confort')
+        $gammeHtml = $this->get('/gamme/collection-confort')
             ->assertOk()
-            ->assertSee('<title>Collection Confort | Super Siesta</title>', false)
+            ->assertSee('<title>Gamme Collection Confort en Tunisie | Super Siesta</title>', false)
             ->assertSee('<h1>Collection Confort</h1>', false)
-            ->assertSee('Une gamme pensée pour le confort.');
+            ->assertSee('Une gamme pensée pour le confort.')
+            ->getContent();
+        $this->assertStringContainsString('"@type":"CollectionPage"', $gammeHtml);
+        $this->assertSeoMetadataLengths($gammeHtml);
     }
 
     public function test_missing_product_blog_category_and_gamme_entities_return_404(): void
@@ -1170,5 +1204,19 @@ class SeoRenderControllerTest extends TestCase
         $this->assertStringContainsString('"dayOfWeek":["https://schema.org/Monday","https://schema.org/Tuesday","https://schema.org/Sunday"]', $content);
         $this->assertStringContainsString('"opens":"08:00","closes":"19:30"', $content);
         $this->assertStringNotContainsString('schema.org/1', $content);
+    }
+
+    private function assertSeoMetadataLengths(string $html): void
+    {
+        preg_match('/<title>(.*?)<\/title>/s', $html, $titleMatch);
+        preg_match('/<meta name="description" content="([^"]*)" \/>/', $html, $descriptionMatch);
+
+        $title = html_entity_decode(strip_tags($titleMatch[1] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $description = html_entity_decode($descriptionMatch[1] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $this->assertGreaterThanOrEqual(50, mb_strlen($title, 'UTF-8'), 'SEO title is shorter than 50 characters.');
+        $this->assertLessThanOrEqual(60, mb_strlen($title, 'UTF-8'), 'SEO title is longer than 60 characters.');
+        $this->assertGreaterThanOrEqual(120, mb_strlen($description, 'UTF-8'), 'SEO description is shorter than 120 characters.');
+        $this->assertLessThanOrEqual(155, mb_strlen($description, 'UTF-8'), 'SEO description is longer than 155 characters.');
     }
 }

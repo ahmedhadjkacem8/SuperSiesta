@@ -19,10 +19,9 @@ use Illuminate\Support\Facades\Storage;
  */
 class SeoJsonLdGenerator
 {
-    /**
-     * The public front-end base URL (used to build canonical / entity URLs).
-     * Reads FRONTEND_URL env key, falls back to APP_URL.
-     */
+    private const BRAND_NAME = 'Super Siesta';
+
+    /** The canonical public base URL used for page and entity URLs. */
     protected string $frontUrl;
 
     /**
@@ -32,8 +31,8 @@ class SeoJsonLdGenerator
 
     public function __construct()
     {
-        $this->frontUrl   = rtrim(env('FRONTEND_URL', config('app.url')), '/');
-        $this->storageUrl = rtrim(config('app.url'), '/') . '/storage';
+        $this->frontUrl = 'https://siestaofficiel.com';
+        $this->storageUrl = $this->frontUrl . '/storage';
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -167,9 +166,11 @@ class SeoJsonLdGenerator
 
     protected function buildProduct(object $p, string $pageId): array
     {
-        $url       = "{$this->frontUrl}/produit/{$p->slug}";
+        $canonicalSlug = Slug::normalizeExisting((string) $p->slug, (string) ($p->name ?? ''));
+        $url       = "{$this->frontUrl}/produit/{$canonicalSlug}";
         $imageUrl  = $this->resolveImageUrl($p->image ?? null);
         $sizes     = $p->relationLoaded('sizes') ? $p->sizes : (method_exists($p, 'sizes') ? $p->sizes()->get() : collect());
+        $sizes = $sizes->filter(static fn ($size): bool => is_numeric($size->price ?? null) && (float) $size->price > 0);
 
         $offers = $sizes->map(function ($size) use ($url) {
             $offer = [
@@ -177,13 +178,14 @@ class SeoJsonLdGenerator
                 'url'           => $url,
                 'priceCurrency' => 'TND',
                 'price'         => (string) ($size->price ?? '0'),
-                'availability'  => 'https://schema.org/InStock',
                 'name'          => $size->label ?? null,
+                'seller'        => [
+                    '@type' => 'Organization',
+                    'name' => self::BRAND_NAME,
+                    'url' => $this->frontUrl,
+                ],
             ];
-            if (!empty($size->original_price) && $size->original_price > $size->price) {
-                $offer['priceValidUntil'] = now()->addYear()->toDateString();
-            }
-            return array_filter($offer);
+            return array_filter($offer, static fn ($value): bool => $value !== null);
         })->values()->toArray();
 
         $ld = [
@@ -194,6 +196,9 @@ class SeoJsonLdGenerator
             'url'         => $url,
             'sku'         => (string) $p->id,
         ];
+        if (!empty($p->categorie)) {
+            $ld['category'] = $p->categorie;
+        }
 
         if ($imageUrl) {
             $ld['image'] = $imageUrl;
@@ -215,10 +220,9 @@ class SeoJsonLdGenerator
             ];
         }
 
-        // Brand defaults to app name
         $ld['brand'] = [
             '@type' => 'Brand',
-            'name'  => config('app.name', 'Super Siesta'),
+            'name'  => self::BRAND_NAME,
         ];
 
         return $ld;
@@ -227,18 +231,30 @@ class SeoJsonLdGenerator
     protected function metaProduct(object $p): array
     {
         $sizes       = $p->relationLoaded('sizes') ? $p->sizes : (method_exists($p, 'sizes') ? $p->sizes()->get() : collect());
-        $lowestPrice = $sizes->min('price');
-        $priceHint   = $lowestPrice ? " - À partir de " . number_format($lowestPrice, 0, ',', ' ') . " TND" : '';
-
-        $title       = mb_substr(($p->name ?? '') . $priceHint . ' | Super Siesta', 0, 65);
-        $description = mb_substr(($p->description ?? "Découvrez {$p->name} chez Super Siesta. Qualité premium, livraison rapide en Tunisie."), 0, 155);
+        $name = trim((string) ($p->name ?? 'Matelas'));
+        $category = trim((string) ($p->categorie ?? ''));
+        $category = preg_replace('/^matelas(?:\s+|$)/iu', '', $category) ?? $category;
+        $shortName = $name;
+        if ($category !== '') {
+            $shortName = preg_replace('/^matelas\s+/iu', '', $shortName) ?? $shortName;
+            $shortName = preg_replace('/[\s,|–-]*' . preg_quote($category, '/') . '$/iu', '', $shortName) ?? $shortName;
+        }
+        $titleCore = trim($shortName) . ($category !== '' ? " | Matelas {$category} en Tunisie" : ' | Matelas en Tunisie');
+        if (mb_strlen($titleCore, 'UTF-8') < 35) {
+            $titleCore .= ' : caractéristiques et dimensions';
+        }
+        $title = $this->formatSeoTitle($titleCore);
+        $descriptionFallback = $sizes->isNotEmpty()
+            ? "Découvrez {$name} chez Super Siesta et consultez les caractéristiques et dimensions proposées sur sa fiche produit."
+            : "Découvrez {$name} chez Super Siesta et consultez les caractéristiques indiquées sur sa fiche produit.";
+        $description = $this->formatSeoDescription(strip_tags((string) ($p->description ?? '')), $descriptionFallback);
         $keywords    = implode(', ', array_filter([
-            $p->name ?? '',
-            $p->categorie ?? '',
+            $name,
+            $category,
             $p->gamme ?? '',
             $p->fermete ?? '',
             'matelas',
-            'Super Siesta',
+            self::BRAND_NAME,
             'Tunisie',
         ]));
         $image = $this->resolveImageUrl($p->image ?? null);
@@ -259,15 +275,16 @@ class SeoJsonLdGenerator
     {
         $isGamme = $cat instanceof Gamme;
         $name = $isGamme ? ($cat->name ?? '') : ($cat->label ?? '');
-        $slug = $cat->slug ?? Slug::make($name);
+        $storedSlug = trim((string) ($cat->slug ?? ''));
+        $slug = Slug::normalizeExisting($storedSlug !== '' ? $storedSlug : Slug::make($name), $name);
         $url = $isGamme
             ? "{$this->frontUrl}/gamme/{$slug}"
-            : "{$this->frontUrl}/boutique?categorie={$slug}";
+            : "{$this->frontUrl}/boutique/{$slug}";
 
         return [
             '@context'    => 'https://schema.org',
             '@type'       => 'CollectionPage',
-            'name'        => $name . ' | Super Siesta',
+            'name'        => $name . ' | ' . self::BRAND_NAME,
             'description' => $cat->description ?? "Découvrez notre collection {$name}",
             'url'         => $url,
         ];
@@ -278,9 +295,13 @@ class SeoJsonLdGenerator
         $isGamme = $cat instanceof Gamme;
         $name = $isGamme ? ($cat->name ?? '') : ($cat->label ?? '');
         $imagePath = $isGamme ? ($cat->cover_image ?? null) : ($cat->image ?? null);
-        $title       = mb_substr($name . ' — Collection Super Siesta', 0, 65);
-        $description = mb_substr($cat->description ?? "Parcourez notre sélection de produits dans la catégorie {$name}. Qualité et confort garantis.", 0, 155);
-        $keywords    = implode(', ', array_filter([$name, 'matelas', 'literie', 'Super Siesta', 'Tunisie']));
+        $titleCore = $isGamme ? "Gamme {$name} en Tunisie" : "{$name} en Tunisie : modèles et prix";
+        $title = $this->formatSeoTitle($titleCore);
+        $description = $this->formatSeoDescription(
+            strip_tags((string) ($cat->description ?? '')),
+            "Découvrez {$name} chez Super Siesta et consultez les modèles et caractéristiques présentés sur cette page."
+        );
+        $keywords    = implode(', ', array_filter([$name, 'matelas', 'literie', self::BRAND_NAME, 'Tunisie']));
         $image       = $this->resolveImageUrl($imagePath);
 
         return [
@@ -308,11 +329,14 @@ class SeoJsonLdGenerator
 
     protected function metaLocalBusiness(object $sr): array
     {
-        $name        = $sr->name ?? 'Super Siesta';
+        $name        = $sr->name ?? self::BRAND_NAME;
         $city        = $sr->city ?? '';
-        $title       = mb_substr("Showroom {$name}" . ($city ? " — {$city}" : '') . ' | Super Siesta', 0, 65);
-        $description = mb_substr("Visitez notre showroom {$name}" . ($city ? " à {$city}" : '') . '. Retrouvez nos matelas, sommiers et literie en exposition. Conseil personnalisé sur place.', 0, 155);
-        $keywords    = implode(', ', array_filter([$name, $city, 'showroom', 'matelas', 'literie', 'Super Siesta']));
+        $title       = $this->formatSeoTitle("Showroom {$name}" . ($city ? " à {$city}" : '') . ' en Tunisie');
+        $description = $this->formatSeoDescription(
+            '',
+            "Consultez les informations disponibles sur le showroom {$name}" . ($city ? " à {$city}" : '') . " et sa localisation en Tunisie."
+        );
+        $keywords    = implode(', ', array_filter([$name, $city, 'showroom', 'matelas', 'literie', self::BRAND_NAME]));
         $image       = $this->resolveImageUrl($sr->image_url ?? null);
 
         return [
@@ -331,7 +355,7 @@ class SeoJsonLdGenerator
     {
         $url       = "{$this->frontUrl}/blog/{$post->slug}";
         $imageUrl  = $this->resolveImageUrl($post->image_url ?? null);
-        $published = $post->published_at?->toIso8601String() ?? now()->toIso8601String();
+        $published = $post->published_at?->toIso8601String();
 
         $ld = [
             '@context'         => 'https://schema.org',
@@ -339,21 +363,26 @@ class SeoJsonLdGenerator
             'headline'         => $post->title ?? '',
             'description'      => $post->excerpt ?? mb_substr(strip_tags($post->content ?? ''), 0, 160),
             'url'              => $url,
-            'datePublished'    => $published,
-            'dateModified'     => $post->updated_at?->toIso8601String() ?? $published,
             'author'           => [
                 '@type' => 'Organization',
-                'name'  => 'Super Siesta',
+                'name'  => self::BRAND_NAME,
             ],
             'publisher'        => [
                 '@type' => 'Organization',
-                'name'  => config('app.name', 'Super Siesta'),
+                'name'  => self::BRAND_NAME,
                 'logo'  => [
                     '@type' => 'ImageObject',
-                    'url'   => "{$this->frontUrl}/logo.png",
+                    'url'   => "{$this->frontUrl}/images/logo.png",
                 ],
             ],
         ];
+
+        if ($published !== null) {
+            $ld['datePublished'] = $published;
+        }
+        if ($post->updated_at !== null) {
+            $ld['dateModified'] = $post->updated_at->toIso8601String();
+        }
 
         if ($imageUrl) {
             $ld['image'] = [
@@ -371,8 +400,11 @@ class SeoJsonLdGenerator
 
     protected function metaArticle(object $post): array
     {
-        $title       = mb_substr(($post->title ?? '') . ' | Blog Super Siesta', 0, 65);
-        $description = mb_substr($post->excerpt ?? mb_substr(strip_tags($post->content ?? ''), 0, 155), 0, 155);
+        $title = $this->formatSeoTitle((string) ($post->title ?? 'Conseils sur la literie'));
+        $description = $this->formatSeoDescription(
+            strip_tags((string) ($post->excerpt ?? $post->content ?? '')),
+            'Retrouvez les informations et conseils présentés dans cet article de Super Siesta sur la literie et le sommeil.'
+        );
         $keywords    = is_array($post->tags) ? implode(', ', $post->tags) : ($post->tags ?? '');
         $image       = $this->resolveImageUrl($post->image_url ?? null);
 
@@ -393,10 +425,9 @@ class SeoJsonLdGenerator
         return [
             '@context'   => 'https://schema.org',
             '@type'      => 'Organization',
-            'name'       => config('app.name', 'Super Siesta'),
+            'name'       => self::BRAND_NAME,
             'url'        => $this->frontUrl,
-            'logo'       => "{$this->frontUrl}/logo.png",
-            'sameAs'     => [],
+            'logo'       => "{$this->frontUrl}/images/logo.png",
             'contactPoint' => [
                 '@type'             => 'ContactPoint',
                 'contactType'       => 'customer service',
@@ -408,8 +439,11 @@ class SeoJsonLdGenerator
     protected function metaOrganization(object $entity): array
     {
         return [
-            'meta_title'       => 'Super Siesta — Literie & Matelas Premium en Tunisie',
-            'meta_description' => 'Super Siesta, spécialiste de la literie haut de gamme en Tunisie. Matelas, sommiers et accessoires de sommeil livrés partout en Tunisie.',
+            'meta_title'       => $this->formatSeoTitle('Matelas et literie en Tunisie : modèles'),
+            'meta_description' => $this->formatSeoDescription(
+                '',
+                'Super Siesta présente ses matelas, sommiers et accessoires de literie. Consultez les informations disponibles sur les produits et les services du site.'
+            ),
             'meta_keywords'    => 'Super Siesta, matelas Tunisie, literie, sommier, matelas orthopédique, confort de sommeil',
             'og_image'         => null,
         ];
@@ -437,8 +471,11 @@ class SeoJsonLdGenerator
         $name = property_exists($entity, 'name') ? $entity->name
               : (property_exists($entity, 'title') ? $entity->title : 'Super Siesta');
         return [
-            'meta_title'       => mb_substr("{$name} | Super Siesta", 0, 65),
-            'meta_description' => "Découvrez {$name} sur Super Siesta, votre spécialiste de la literie en Tunisie.",
+            'meta_title'       => $this->formatSeoTitle($name),
+            'meta_description' => $this->formatSeoDescription(
+                '',
+                "Découvrez {$name} sur Super Siesta. Consultez les informations présentées sur cette page et les éléments disponibles sur la literie en Tunisie."
+            ),
             'meta_keywords'    => implode(', ', array_filter([$name, 'Super Siesta', 'Tunisie'])),
             'og_image'         => null,
         ];
@@ -478,13 +515,15 @@ class SeoJsonLdGenerator
             return null;
         }
 
-        // Already a full URL
+        // Keep generated image URLs on the canonical public host.
         if (filter_var($path, FILTER_VALIDATE_URL)) {
-            return $path;
+            $parts = parse_url($path);
+            $path = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
         }
 
         // Strip leading slash
         $clean = ltrim($path, '/');
+        $clean = preg_replace('#^storage/#', '', $clean) ?? $clean;
 
         // Paths stored as "products/xxx.jpg" → served from /storage/products/xxx.jpg
         if (Storage::disk('public')->exists($clean)) {
@@ -499,5 +538,51 @@ class SeoJsonLdGenerator
 
         // Fallback: return as-is prefixed by storage URL
         return "{$this->storageUrl}/{$clean}";
+    }
+
+    private function formatSeoTitle(string $core): string
+    {
+        $suffix = ' | ' . self::BRAND_NAME;
+        $core = trim(preg_replace('/\s+/u', ' ', $core) ?? $core);
+        if (mb_strlen($core, 'UTF-8') < 35) {
+            $core .= ' : matelas et literie en Tunisie';
+        }
+
+        $maxCoreLength = 60 - mb_strlen($suffix, 'UTF-8');
+        if (mb_strlen($core, 'UTF-8') > $maxCoreLength) {
+            $core = mb_substr($core, 0, $maxCoreLength, 'UTF-8');
+            $lastSpace = mb_strrpos($core, ' ', 0, 'UTF-8');
+            if ($lastSpace !== false && $lastSpace >= 30) {
+                $core = mb_substr($core, 0, $lastSpace, 'UTF-8');
+            }
+        }
+
+        return rtrim($core) . $suffix;
+    }
+
+    private function formatSeoDescription(string $source, string $fallback): string
+    {
+        $description = trim(
+            preg_replace(
+                '/\s+/u',
+                ' ',
+                html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8')
+            ) ?? $source
+        );
+        if (mb_strlen($description, 'UTF-8') < 120) {
+            $description = trim($description . ' ' . $fallback);
+        }
+        if (mb_strlen($description, 'UTF-8') < 120) {
+            $description .= ' Consultez les informations détaillées sur cette page.';
+        }
+        if (mb_strlen($description, 'UTF-8') > 155) {
+            $description = mb_substr($description, 0, 155, 'UTF-8');
+            $lastSpace = mb_strrpos($description, ' ', 0, 'UTF-8');
+            if ($lastSpace !== false && $lastSpace >= 105) {
+                $description = mb_substr($description, 0, $lastSpace, 'UTF-8');
+            }
+        }
+
+        return rtrim($description, " \t\n\r\0\x0B,;:-");
     }
 }

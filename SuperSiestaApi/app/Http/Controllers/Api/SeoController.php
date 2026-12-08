@@ -331,11 +331,15 @@ class SeoController extends Controller
 
         if (!$seo) {
             return response()->json([
+                'page_identifier' => $identifier,
                 'og_image' => null,
                 'json_ld_data' => null,
             ]);
         }
 
-        return response()->json($seo->getResolvedMeta());
+        return response()->json([
+            'page_identifier' => $seo->page_identifier,
+            ...$seo->getResolvedMeta(),
+        ]);
     }
 }

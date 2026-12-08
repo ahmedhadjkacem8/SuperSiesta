@@ -3,10 +3,16 @@ export interface RouteMetadata {
   description: string;
 }
 
+export interface RouteEntityMetadata {
+  name?: string;
+  description?: string;
+  category?: string;
+}
+
 export const HOME_SEO_H1 = "Matelas en Tunisie – Super Siesta Officiel";
 
 const SITE_TITLE_SUFFIX = " | Super Siesta";
-const DESCRIPTION_EXTENSION = " Retrouvez nos collections de literie, nos conseils et nos services pour profiter d’un sommeil confortable partout en Tunisie.";
+const DESCRIPTION_EXTENSION = " Consultez les informations disponibles sur cette page et les modèles présentés par Super Siesta en Tunisie.";
 
 function formatSlugForMetadata(slug: string): string {
   return slug
@@ -25,7 +31,7 @@ function truncateAtWord(value: string, maxLength: number, minCutoff = Math.floor
   return `${truncated.slice(0, cutoff).trimEnd()}…`;
 }
 
-function createMetadata(titleCore: string, description: string): RouteMetadata {
+function createMetadata(titleCore: string, description: string, uniqueText = ""): RouteMetadata {
   let normalizedTitle = titleCore.trim().replace(/\s+/g, " ");
   const maxTitleCoreLength = 60 - SITE_TITLE_SUFFIX.length;
   const minTitleCoreLength = 50 - SITE_TITLE_SUFFIX.length;
@@ -40,18 +46,21 @@ function createMetadata(titleCore: string, description: string): RouteMetadata {
     .replace(/[.…\s—–-]+$/, "");
 
   let normalizedDescription = description.trim().replace(/\s+/g, " ");
-  if (normalizedDescription.length < 140) {
+  if (normalizedDescription.length < 120 && uniqueText) {
+    normalizedDescription = `${uniqueText.trim()}. ${normalizedDescription}`.trim();
+  }
+  if (normalizedDescription.length < 120) {
     if (!/[.!?]$/.test(normalizedDescription)) {
       normalizedDescription += ".";
     }
 
     for (const word of DESCRIPTION_EXTENSION.trim().split(/\s+/)) {
-      if (normalizedDescription.length + word.length + 1 > 160) break;
+      if (normalizedDescription.length + word.length + 1 > 155) break;
       normalizedDescription += ` ${word}`;
-      if (normalizedDescription.length >= 140) break;
+      if (normalizedDescription.length >= 120) break;
     }
   }
-  normalizedDescription = truncateAtWord(normalizedDescription, 160, 140);
+  normalizedDescription = truncateAtWord(normalizedDescription, 155, 110);
 
   return {
     title: `${normalizedTitle}${SITE_TITLE_SUFFIX}`,
@@ -59,7 +68,11 @@ function createMetadata(titleCore: string, description: string): RouteMetadata {
   };
 }
 
-export function getRouteMetadata(pathname: string, search: string): RouteMetadata {
+export function getRouteMetadata(
+  pathname: string,
+  search: string,
+  entity: RouteEntityMetadata = {}
+): RouteMetadata {
   const segments = pathname.split("/").filter(Boolean);
   const route = pathname.toLowerCase();
   const cleanCategory = route.match(/^\/boutique\/([^/]+)\/?$/)?.[1];
@@ -67,58 +80,61 @@ export function getRouteMetadata(pathname: string, search: string): RouteMetadat
 
   if (route === "/") {
     return createMetadata(
-      "Matelas et literie haut de gamme en Tunisie",
-      "Découvrez les matelas et la literie Super Siesta en Tunisie : comparez les modèles, les dimensions et les prix, puis commandez en ligne dans notre boutique officielle."
+      "Matelas et literie en Tunisie : modèles",
+      entity.description || "Découvrez les matelas et la literie Super Siesta en Tunisie. Comparez les modèles et dimensions, puis consultez les informations de chaque produit.",
+      "Matelas Super Siesta"
     );
   }
   if ((route === "/boutique" || cleanCategory) && category && !category.includes(",")) {
-    const categoryName = formatSlugForMetadata(category);
+    const categoryName = entity.name?.replace(/\s*\|\s*Super Siesta$/i, "").trim()
+      || formatSlugForMetadata(category);
     return createMetadata(
-      `Sélection ${categoryName} : matelas, sommiers et literie`,
-      `Découvrez notre sélection ${categoryName.toLowerCase()} de matelas, sommiers et articles de literie chez Super Siesta. Comparez les modèles et dimensions pour trouver le confort adapté en Tunisie.`
+      `${categoryName} en Tunisie : modèles et prix`,
+      entity.description || `Découvrez les modèles ${categoryName.toLowerCase()} présentés par Super Siesta. Consultez leurs caractéristiques et les informations disponibles sur cette catégorie.`,
+      categoryName
     );
   }
 
   const staticMetadata: Record<string, RouteMetadata> = {
     "/boutique": createMetadata(
-      "Boutique officielle de matelas et literie en Tunisie",
-      "Parcourez notre boutique de matelas, sommiers et accessoires de literie : comparez les modèles, les gammes et les prix, puis choisissez votre confort en Tunisie."
+      "Boutique de matelas et literie en Tunisie",
+      "Parcourez les modèles de matelas, sommiers et accessoires de literie présentés dans la boutique Super Siesta. Consultez les dimensions, gammes et informations de chaque produit."
     ),
     "/commander": createMetadata(
-      "Commander vos matelas et votre literie en ligne",
-      "Commandez vos matelas, sommiers et accessoires de literie directement auprès de Super Siesta. Comparez les modèles, choisissez vos dimensions et profitez de la livraison en Tunisie."
+      "Commande de matelas et literie en ligne",
+      "Retrouvez les étapes de commande des matelas et articles de literie sur le site Super Siesta. Consultez les informations disponibles avant de finaliser votre achat."
     ),
     "/connexion": createMetadata(
-      "Connexion à votre compte client Super Siesta",
-      "Connectez-vous à votre compte Super Siesta pour retrouver vos informations, suivre vos commandes et gérer vos préférences en toute sécurité depuis notre site officiel."
+      "Connexion au compte client Super Siesta",
+      "Connectez-vous à votre compte client Super Siesta pour retrouver les informations et fonctions disponibles depuis votre espace personnel sur le site."
     ),
     "/register": createMetadata(
-      "Créer un compte client Super Siesta en Tunisie",
-      "Créez un compte client Super Siesta pour faciliter vos commandes de matelas et de literie, sauvegarder vos informations et suivre vos achats en ligne en toute sécurité."
+      "Créer un compte client Super Siesta",
+      "Créez votre compte client Super Siesta pour accéder à l’espace personnel et retrouver les fonctions de gestion disponibles sur le site."
     ),
     "/mon-compte": createMetadata(
-      "Gestion de votre compte client et commandes",
-      "Accédez à votre espace client Super Siesta pour consulter vos commandes, gérer vos informations personnelles et retrouver les détails de vos achats de literie en ligne."
+      "Espace client et commandes Super Siesta",
+      "Accédez à votre espace client Super Siesta pour consulter les commandes et gérer les informations disponibles sur votre compte."
     ),
     "/a-propos": createMetadata(
-      "Notre histoire et savoir-faire en literie en Tunisie",
-      "Découvrez l’histoire de Super Siesta, notre expertise en literie et notre engagement pour le confort du sommeil. Explorez nos matelas et nos gammes conçus pour durer en Tunisie."
+      "Notre histoire et savoir-faire en literie",
+      "Découvrez la présentation de Super Siesta et les informations publiées sur son histoire, son activité et ses collections de literie en Tunisie."
     ),
     "/contact": createMetadata(
-      "Contact et assistance Super Siesta en Tunisie",
-      "Contactez l’équipe Super Siesta pour obtenir des conseils sur nos matelas, nos produits de literie, votre commande ou nos services. Nous vous accompagnons partout en Tunisie."
+      "Contact et conseils literie en Tunisie",
+      "Retrouvez les moyens de contact de Super Siesta et les informations disponibles pour vos questions sur les produits, les commandes et les services."
     ),
     "/mentions-legales": createMetadata(
-      "Informations légales du site Super Siesta",
-      "Consultez les informations légales de Super Siesta, les conditions d’utilisation et les règles qui encadrent la vente de nos matelas et articles de literie sur notre site."
+      "Mentions légales du site Super Siesta",
+      "Consultez les mentions légales et les informations publiées sur l’éditeur du site Super Siesta et les conditions applicables à son utilisation."
     ),
     "/blog": createMetadata(
-      "Conseils experts pour la literie et le sommeil",
-      "Retrouvez les articles et conseils Super Siesta pour choisir votre matelas, améliorer le confort de votre literie et mieux comprendre les habitudes qui favorisent un sommeil réparateur."
+      "Conseils literie et sommeil en Tunisie",
+      "Parcourez les articles publiés par Super Siesta sur la literie et le sommeil. Retrouvez les sujets et informations disponibles sur le blog."
     ),
     "/showrooms": createMetadata(
-      "Showrooms de literie et matelas en Tunisie",
-      "Découvrez les showrooms Super Siesta en Tunisie, leurs adresses et leurs horaires. Visitez nos espaces pour comparer les matelas et recevoir des conseils personnalisés pour votre sommeil."
+      "Showrooms Super Siesta et adresses en Tunisie",
+      "Consultez la liste des showrooms Super Siesta et les informations d’adresse disponibles pour préparer votre visite en Tunisie."
     ),
   };
 
@@ -127,24 +143,36 @@ export function getRouteMetadata(pathname: string, search: string): RouteMetadat
   }
 
   if (segments[0] === "produit" && segments[1]) {
-    const productName = formatSlugForMetadata(segments[1]);
+    const productName = (entity.name || formatSlugForMetadata(segments[1])).trim();
+    const productShortName = productName.replace(/^matelas\s+/i, "").trim();
+    const rawCategory = entity.category?.trim() || "";
+    const categoryName = /^matelas$/i.test(rawCategory)
+      ? ""
+      : rawCategory.replace(/^matelas\s+/i, "").trim();
+    let titleCore = categoryName
+      ? `${productShortName} | Matelas ${categoryName} en Tunisie`
+      : `${productName} | Matelas en Tunisie`;
+    if (titleCore.length < 35) titleCore += " : caractéristiques et dimensions";
     return createMetadata(
-      `${productName} : matelas et literie de qualité`,
-      `Découvrez ${productName} chez Super Siesta : informations sur le modèle, dimensions disponibles et détails pour choisir votre matelas en Tunisie. Comparez nos solutions et trouvez la literie adaptée à votre confort.`
+      titleCore,
+      entity.description || `Découvrez ${productName} chez Super Siesta et consultez les caractéristiques et dimensions indiquées sur sa fiche produit.`,
+      productName
     );
   }
   if (segments[0] === "blog" && segments[1]) {
-    const articleTitle = formatSlugForMetadata(segments[1]);
+    const articleTitle = entity.name || formatSlugForMetadata(segments[1]);
     return createMetadata(
-      `${articleTitle} : conseils sommeil et literie`,
-      `Lisez notre article « ${articleTitle} » pour découvrir les conseils Super Siesta sur la literie et le sommeil. Explorez nos recommandations et trouvez des réponses pratiques pour mieux choisir en Tunisie.`
+      articleTitle,
+      entity.description || `Lisez l’article « ${articleTitle} » publié par Super Siesta et retrouvez les informations présentées sur la literie et le sommeil.`,
+      articleTitle
     );
   }
   if (segments[0] === "gamme" && segments[1]) {
-    const gammeName = formatSlugForMetadata(segments[1]);
+    const gammeName = (entity.name || formatSlugForMetadata(segments[1])).replace(/\s*\|\s*Super Siesta$/i, "").replace(/^Gamme\s+/i, "");
     return createMetadata(
-      `Gamme ${gammeName} : matelas et literie en Tunisie`,
-      `Découvrez la gamme ${gammeName} de Super Siesta : matelas, caractéristiques et conseils pour choisir une literie adaptée à votre confort et à votre sommeil partout en Tunisie.`
+      `Gamme ${gammeName} en Tunisie`,
+      entity.description || `Découvrez la gamme ${gammeName} de Super Siesta et consultez les modèles et caractéristiques présentés sur cette page.`,
+      gammeName
     );
   }
   if (route.startsWith("/admin")) {

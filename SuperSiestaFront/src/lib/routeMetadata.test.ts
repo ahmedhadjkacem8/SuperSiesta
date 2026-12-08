@@ -6,12 +6,12 @@ describe("getRouteMetadata", () => {
   it("uses the homepage SEO metadata", () => {
     const metadata = getRouteMetadata("/", "");
 
-    expect(metadata.title).toBe("Matelas et literie haut de gamme en Tunisie | Super Siesta");
+    expect(metadata.title).toBe("Matelas et literie en Tunisie : modèles | Super Siesta");
     expect(metadata.description).toContain("Super Siesta");
     expect(metadata.title.length).toBeGreaterThanOrEqual(50);
     expect(metadata.title.length).toBeLessThanOrEqual(60);
-    expect(metadata.description.length).toBeGreaterThanOrEqual(140);
-    expect(metadata.description.length).toBeLessThanOrEqual(160);
+    expect(metadata.description.length).toBeGreaterThanOrEqual(120);
+    expect(metadata.description.length).toBeLessThanOrEqual(155);
   });
 
   describe("normalizeExistingSlug", () => {
@@ -33,26 +33,50 @@ describe("getRouteMetadata", () => {
     expect(metadata.description).toContain("Matelas Confort");
   });
 
-  it("uses the category query when navigating within the boutique", () => {
-    const metadata = getRouteMetadata("/boutique", "?categorie=orthopedie-medicale");
+  it("uses the real product name, type, and description when schema data is available", () => {
+    const metadata = getRouteMetadata("/produit/relax-plus", "", {
+      name: "Matelas Relax+",
+      category: "Orthopédique",
+      description: "Découvrez le matelas Relax+ et ses caractéristiques disponibles dans cette fiche produit.",
+    });
 
-    expect(metadata.title).toContain("Orthopedie Medicale");
-    expect(metadata.description).toContain("orthopedie medicale");
+    expect(metadata.title).toContain("Relax+ | Matelas Orthopédique en Tunisie");
+    expect(metadata.description).toContain("matelas Relax+");
+    expect(metadata.title.length).toBeGreaterThanOrEqual(50);
+    expect(metadata.title.length).toBeLessThanOrEqual(60);
+    expect(metadata.description.length).toBeGreaterThanOrEqual(120);
+    expect(metadata.description.length).toBeLessThanOrEqual(155);
+  });
+
+  it("does not repeat a generic Matelas category in product titles", () => {
+    const metadata = getRouteMetadata("/produit/matelas-ortho-test", "", {
+      name: "Matelas Ortho Test",
+      category: "Matelas",
+    });
+
+    expect(metadata.title).toBe("Matelas Ortho Test | Matelas en Tunisie | Super Siesta");
+  });
+
+  it("uses the category query when navigating within the boutique", () => {
+    const metadata = getRouteMetadata("/boutique", "?categorie=orthopedique");
+
+    expect(metadata.title).toContain("Orthopedique");
+    expect(metadata.description).toContain("orthopedique");
   });
 
   it("uses the category slug for clean boutique URLs", () => {
-    const metadata = getRouteMetadata("/boutique/orthopedie-medicale", "");
+    const metadata = getRouteMetadata("/boutique/orthopedique", "");
 
-    expect(metadata.title).toContain("Orthopedie Medicale");
-    expect(metadata.description).toContain("orthopedie medicale");
+    expect(metadata.title).toContain("Orthopedique");
+    expect(metadata.description).toContain("orthopedique");
   });
 
   it("keeps every route fallback title and description within SEO length targets", () => {
     const routes = [
       ["/", ""],
       ["/boutique", ""],
-      ["/boutique", "?categorie=orthopedie-medicale"],
-      ["/boutique/orthopedie-medicale", ""],
+      ["/boutique", "?categorie=orthopedique"],
+      ["/boutique/orthopedique", ""],
       ["/commander", ""],
       ["/connexion", ""],
       ["/register", ""],
@@ -74,8 +98,31 @@ describe("getRouteMetadata", () => {
 
       expect(metadata.title.length, `${pathname} title`).toBeGreaterThanOrEqual(50);
       expect(metadata.title.length, `${pathname} title`).toBeLessThanOrEqual(60);
-      expect(metadata.description.length, `${pathname} description`).toBeGreaterThanOrEqual(140);
-      expect(metadata.description.length, `${pathname} description`).toBeLessThanOrEqual(160);
+      expect(metadata.description.length, `${pathname} description`).toBeGreaterThanOrEqual(120);
+      expect(metadata.description.length, `${pathname} description`).toBeLessThanOrEqual(155);
     }
+  });
+
+  it("keeps canonical template titles distinct", () => {
+    const routes = [
+      ["/", ""],
+      ["/boutique", ""],
+      ["/boutique/orthopedique", ""],
+      ["/commander", ""],
+      ["/connexion", ""],
+      ["/register", ""],
+      ["/mon-compte", ""],
+      ["/a-propos", ""],
+      ["/contact", ""],
+      ["/mentions-legales", ""],
+      ["/blog", ""],
+      ["/showrooms", ""],
+      ["/produit/matelas-confort", ""],
+      ["/blog/conseils-sommeil", ""],
+      ["/gamme/confort", ""],
+    ];
+    const titles = routes.map(([pathname, search]) => getRouteMetadata(pathname, search).title);
+
+    expect(new Set(titles).size).toBe(titles.length);
   });
 });
