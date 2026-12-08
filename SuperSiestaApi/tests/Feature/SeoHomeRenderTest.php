@@ -159,7 +159,7 @@ class SeoHomeRenderTest extends TestCase
         preg_match_all('/<h1(?:\s|>)/i', $html, $h1Matches);
         $this->assertCount(1, $h1Matches[0]);
         $this->assertStringContainsString(
-            '<h1>Découvrez nos matelas, sommiers et accessoires de literie</h1>',
+            '<h1>Matelas en Tunisie – Super Siesta Officiel</h1>',
             $html
         );
         $this->assertStringContainsString(

@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use Illuminate\Validation\Rules\Regex;
 use Illuminate\Support\Str;
 
 class Slug
@@ -76,9 +75,9 @@ class Slug
         return $candidate;
     }
 
-    public static function validationRule(): Regex
+    public static function validationRule(): string
     {
-        return new Regex(self::PATTERN);
+        return 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/';
     }
 
     public static function isValid(string $value): bool

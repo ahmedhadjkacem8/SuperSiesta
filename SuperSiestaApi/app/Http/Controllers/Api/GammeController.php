@@ -37,7 +37,7 @@ class GammeController extends BaseController
 
         $validated = $request->validate([
             'name'        => 'required|string|max:255',
-            'slug'        => ['required', 'string', 'max:255', Slug::validationRule(), 'unique:gammes'],
+            'slug'        => ['required', 'string', 'max:60', Slug::validationRule(), 'unique:gammes'],
             'description' => 'nullable|string',
             'video_url'   => 'nullable', // Can be a file or a string URL
             'photos'      => 'nullable|array',
@@ -110,9 +110,19 @@ class GammeController extends BaseController
             ]);
         }
 
+        $slugRules = ['sometimes', 'required', 'string'];
+        if (
+            $request->exists('slug')
+            && (string) $request->input('slug') !== (string) $gamme->slug
+        ) {
+            $slugRules[] = 'max:60';
+        }
+        $slugRules[] = Slug::validationRule();
+        $slugRules[] = 'unique:gammes,slug,' . $gamme->id;
+
         $validated = $request->validate([
             'name'        => 'string|max:255',
-            'slug'        => ['sometimes', 'required', 'string', 'max:255', Slug::validationRule(), 'unique:gammes,slug,' . $gamme->id],
+            'slug'        => $slugRules,
             'description' => 'nullable|string',
             'video_url'   => 'nullable',
             'photos'      => 'nullable|array',

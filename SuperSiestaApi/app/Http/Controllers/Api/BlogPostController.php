@@ -147,7 +147,7 @@ class BlogPostController extends BaseController
 
         $validated = $request->validate([
             'title'     => 'required|string|max:255',
-            'slug'      => ['required', 'string', 'max:255', Slug::validationRule(), 'unique:blog_posts'],
+            'slug'      => ['required', 'string', 'max:60', Slug::validationRule(), 'unique:blog_posts'],
             'excerpt'   => 'nullable|string',
             'content'   => 'required|string',
             'image_url' => $imageRules,
@@ -207,9 +207,19 @@ class BlogPostController extends BaseController
             ? 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:204800'
             : 'nullable|string|max:2048';
 
+        $slugRules = ['sometimes', 'required', 'string'];
+        if (
+            $request->exists('slug')
+            && (string) $request->input('slug') !== (string) $post->slug
+        ) {
+            $slugRules[] = 'max:60';
+        }
+        $slugRules[] = Slug::validationRule();
+        $slugRules[] = 'unique:blog_posts,slug,' . $post->id;
+
         $validated = $request->validate([
             'title'     => 'string|max:255',
-            'slug'      => ['sometimes', 'required', 'string', 'max:255', Slug::validationRule(), 'unique:blog_posts,slug,' . $post->id],
+            'slug'      => $slugRules,
             'excerpt'   => 'nullable|string',
             'content'   => 'string',
             'image_url' => $imageRules,

@@ -64,6 +64,14 @@ class SlugTest extends TestCase
         $this->assertFalse(Slug::isValid(str_repeat('a', 61)));
     }
 
+    public function test_validation_rule_is_a_laravel_regex_rule_string(): void
+    {
+        $this->assertSame(
+            'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+            Slug::validationRule()
+        );
+    }
+
     public function test_it_adds_a_deterministic_suffix_when_a_candidate_is_taken(): void
     {
         $taken = ['medico-pillow' => true, 'medico-pillow-2' => true];

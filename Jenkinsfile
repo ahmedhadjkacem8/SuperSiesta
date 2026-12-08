@@ -37,6 +37,12 @@ pipeline {
                 sh 'docker-compose up -d --build'
             }
         }
+
+        stage('API Slug Smoke Test') {
+            steps {
+                sh 'sh SuperSiestaApi/scripts/slug-smoke-test.sh'
+            }
+        }
     }
 
     post {

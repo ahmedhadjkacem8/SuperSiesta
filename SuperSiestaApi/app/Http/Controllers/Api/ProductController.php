@@ -88,7 +88,7 @@ class ProductController extends BaseController
 
         $validated = $request->validate([
             'name'        => 'required|string|max:255',
-            'slug'        => ['required', 'string', 'max:255', Slug::validationRule(), 'unique:products'],
+            'slug'        => ['required', 'string', 'max:60', Slug::validationRule(), 'unique:products'],
             'categorie'   => 'required|string',
             'fermete'     => 'required|string',
             'gamme'       => 'nullable|string',
@@ -142,9 +142,19 @@ class ProductController extends BaseController
             ]);
         }
 
+        $slugRules = ['sometimes', 'required', 'string'];
+        if (
+            $request->exists('slug')
+            && (string) $request->input('slug') !== (string) $product->slug
+        ) {
+            $slugRules[] = 'max:60';
+        }
+        $slugRules[] = Slug::validationRule();
+        $slugRules[] = 'unique:products,slug,' . $product->id;
+
         $validated = $request->validate([
             'name'        => 'string|max:255',
-            'slug'        => ['sometimes', 'required', 'string', 'max:255', Slug::validationRule(), 'unique:products,slug,' . $product->id],
+            'slug'        => $slugRules,
             'categorie'   => 'string',
             'fermete'     => 'string',
             'gamme'       => 'nullable|string',
