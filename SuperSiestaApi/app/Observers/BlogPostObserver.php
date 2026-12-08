@@ -4,7 +4,9 @@ namespace App\Observers;
 
 use App\Models\BlogPost;
 use App\Services\SeoJsonLdGenerator;
+use App\Services\SeoRenderCache;
 use App\Services\SlugRedirectService;
+use App\Support\Slug;
 
 /**
  * BlogPostObserver
@@ -37,6 +39,10 @@ class BlogPostObserver
         if ($oldSlug !== '' && $oldSlug !== (string) $post->slug) {
             $this->slugRedirects->renameSeoMetaIdentifier('article', $oldSlug, (string) $post->slug);
             $this->slugRedirects->remember('article', (string) $post->id, $oldSlug, (string) $post->slug);
+            SeoRenderCache::forget(
+                'blog_' . $oldSlug,
+                'blog_' . Slug::normalizeExisting($oldSlug, (string) $post->title)
+            );
         }
 
         if ($post->published) {
@@ -49,6 +55,10 @@ class BlogPostObserver
 
     public function deleted(BlogPost $post): void
     {
+        SeoRenderCache::forget(
+            $this->pageId($post),
+            'blog_' . Slug::normalizeExisting((string) $post->slug, (string) $post->title)
+        );
         $this->generator->delete($this->pageId($post));
     }
 

@@ -4,16 +4,24 @@ namespace App\Providers;
 
 use App\Models\BlogPost;
 use App\Models\Categorie;
+use App\Models\Dimension;
 use App\Models\Gamme;
 use App\Models\Product;
 use App\Models\ProductSize;
+use App\Models\Review;
+use App\Models\SeoMeta;
 use App\Models\Showroom;
 use App\Observers\BlogPostObserver;
 use App\Observers\CategorieObserver;
+use App\Observers\DimensionObserver;
 use App\Observers\GammeObserver;
 use App\Observers\ProductObserver;
+use App\Observers\ReviewObserver;
+use App\Observers\SeoMetaObserver;
 use App\Observers\ShowroomObserver;
 use App\Services\SeoJsonLdGenerator;
+use App\Services\SeoRenderCache;
+use App\Support\Slug;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -39,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
         Gamme::observe(GammeObserver::class);
         Showroom::observe(ShowroomObserver::class);
         BlogPost::observe(BlogPostObserver::class);
+        SeoMeta::observe(SeoMetaObserver::class);
+        Dimension::observe(DimensionObserver::class);
+        Review::observe(ReviewObserver::class);
 
         // ── ProductSize observer (inline) ──────────────────────────────────
         // When a size/price changes, the parent Product SEO must be regenerated
@@ -64,6 +75,12 @@ class AppServiceProvider extends ServiceProvider
     {
         $product = $size->product()->with('sizes')->first();
         if ($product) {
+            $storedSlug = (string) ($product->slug ?: $product->id);
+            $normalizedSlug = Slug::normalizeExisting($storedSlug, (string) $product->name);
+            SeoRenderCache::forget(
+                'product_' . $storedSlug,
+                'product_' . $normalizedSlug
+            );
             /** @var SeoJsonLdGenerator $generator */
             $generator = $this->app->make(SeoJsonLdGenerator::class);
             $slug      = $product->slug ?: $product->id;

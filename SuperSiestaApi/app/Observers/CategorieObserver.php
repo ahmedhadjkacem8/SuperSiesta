@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\Categorie;
 use App\Services\SlugRedirectService;
 use App\Services\SeoJsonLdGenerator;
+use App\Services\SeoRenderCache;
 use App\Support\Slug;
 
 /**
@@ -25,6 +26,7 @@ class CategorieObserver
 
     public function created(Categorie $categorie): void
     {
+        $this->invalidateCache($categorie);
         $this->sync($categorie);
     }
 
@@ -36,13 +38,22 @@ class CategorieObserver
         if ($oldSlug !== '' && $oldSlug !== $newSlug) {
             $this->slugRedirects->renameSeoMetaIdentifier('category', $oldSlug, $newSlug);
             $this->slugRedirects->remember('category', (string) $categorie->id, $oldSlug, $newSlug);
+            SeoRenderCache::forget(
+                'categorie_' . $oldSlug,
+                'categorie_' . Slug::normalizeExisting(
+                    $oldSlug,
+                    (string) $categorie->getRawOriginal('label')
+                )
+            );
         }
 
+        $this->invalidateCache($categorie);
         $this->sync($categorie);
     }
 
     public function deleted(Categorie $categorie): void
     {
+        $this->invalidateCache($categorie);
         $this->generator->delete($this->pageId($categorie));
     }
 
@@ -61,5 +72,14 @@ class CategorieObserver
         // Build a stable slug from the label
         $slug = $categorie->slug ?: Slug::make($categorie->label ?? (string) $categorie->id);
         return "categorie_{$slug}";
+    }
+
+    protected function invalidateCache(Categorie $categorie): void
+    {
+        $slug = Slug::normalizeExisting(
+            (string) ($categorie->slug ?: Slug::make($categorie->label ?? (string) $categorie->id)),
+            (string) ($categorie->label ?: $categorie->id)
+        );
+        SeoRenderCache::forget($this->pageId($categorie), 'categorie_' . $slug);
     }
 }

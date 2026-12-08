@@ -3,8 +3,10 @@
 namespace App\Observers;
 
 use App\Models\Product;
+use App\Services\SeoRenderCache;
 use App\Services\SeoJsonLdGenerator;
 use App\Services\SlugRedirectService;
+use App\Support\Slug;
 
 /**
  * ProductObserver
@@ -26,6 +28,7 @@ class ProductObserver
 
     public function created(Product $product): void
     {
+        $this->invalidateCache($product);
         $this->sync($product);
     }
 
@@ -35,10 +38,15 @@ class ProductObserver
         if ($oldSlug !== '' && $oldSlug !== (string) $product->slug) {
             $this->slugRedirects->renameSeoMetaIdentifier('product', $oldSlug, (string) $product->slug);
             $this->slugRedirects->remember('product', (string) $product->id, $oldSlug, (string) $product->slug);
+            SeoRenderCache::forget(
+                'product_' . $oldSlug,
+                'product_' . Slug::normalizeExisting($oldSlug, (string) $product->name)
+            );
         }
 
         // Reload sizes in case they changed
         $product->load('sizes');
+        $this->invalidateCache($product);
         $this->sync($product);
     }
 
@@ -46,6 +54,7 @@ class ProductObserver
 
     public function deleted(Product $product): void
     {
+        $this->invalidateCache($product);
         $this->generator->delete($this->pageId($product));
     }
 
@@ -69,5 +78,15 @@ class ProductObserver
     protected function pageId(Product $product): string
     {
         return 'product_' . ($product->slug ?: $product->id);
+    }
+
+    protected function invalidateCache(Product $product): void
+    {
+        $storedSlug = (string) $product->slug;
+        $normalizedSlug = Slug::normalizeExisting($storedSlug, (string) $product->name);
+        SeoRenderCache::forget(
+            $this->pageId($product),
+            'product_' . $normalizedSlug
+        );
     }
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useDeferredValue, useTransition } from "react";
-import { useSearchParams } from "react-router-dom";
-import { useOptimizedProducts } from "@/hooks/useOptimizedProducts";
+import { useParams, useSearchParams } from "react-router-dom";
+import { useOptimizedProducts, type ProductFilters } from "@/hooks/useOptimizedProducts";
 import { useGammes } from "@/hooks/useGammes";
 import ProductCard from "@/components/ProductCard";
 import LoadMore from "@/components/LoadMore";
@@ -120,21 +120,23 @@ function MobileSheet({
 
 export default function Boutique() {
   const { t } = useLanguage();
+  const { slug: categoryPathSlug } = useParams<{ slug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   // Build initial filters from URL params to avoid an extra unfiltered fetch
-  const initialFilters: any = {};
-  if (searchParams.get("categorie") && searchParams.get("categorie") !== "Tous") initialFilters.categorie = searchParams.get("categorie");
+  const initialFilters: ProductFilters = {};
+  const requestedCategory = searchParams.get("categorie") || categoryPathSlug;
+  if (requestedCategory && requestedCategory !== "Tous") initialFilters.categorie = requestedCategory;
   if (searchParams.get("fermete") && searchParams.get("fermete") !== "Tous") initialFilters.fermete = searchParams.get("fermete");
   if (searchParams.get("gamme") && searchParams.get("gamme") !== "Tous") initialFilters.gamme = searchParams.get("gamme");
   if (searchParams.get("dimension") && searchParams.get("dimension") !== "Tous") initialFilters.dimension = searchParams.get("dimension");
 
-  const { products, loading, hasMore, loadMore, search, filterClientSide } = useOptimizedProducts(initialFilters as any, { preloadAll: true, maxPerPage: 10000 });
+  const { products, loading, hasMore, loadMore, search, filterClientSide } = useOptimizedProducts(initialFilters, { preloadAll: true, maxPerPage: 10000 });
   const { data: gammesData } = useGammes();
   const deferredProducts = useDeferredValue(products);
   const [, startTransition] = useTransition();
   const gammesList = ["Tous", ...(gammesData || []).map((g) => g.name)];
 
-  const [dbCategories, setDbCategories] = useState<{ label: string; slug: string }[]>([]);
+  const [dbCategories, setDbCategories] = useState<{ label: string; slug?: string | null }[]>([]);
   const [dbFermetes, setDbFermetes] = useState<string[]>([]);
   const [dbDimensions, setDbDimensions] = useState<string[]>([]);
 
@@ -142,7 +144,7 @@ export default function Boutique() {
     const fetchSelects = async () => {
       try {
         const [cats, ferms, dims] = await Promise.all([
-          api.get<{ label: string; slug: string }[]>("/categories"),
+          api.get<{ label: string; slug?: string | null }[]>("/categories"),
           api.get<{ label: string }[]>("/fermetes"),
           api.get<{ label: string }[]>("/dimensions")
         ]);
@@ -161,12 +163,13 @@ export default function Boutique() {
   const DIMENSIONS = ["Tous", ...dbDimensions];
 
   const getArrayParam = (name: string): string[] => {
-    const val = searchParams.get(name);
+    const val = searchParams.get(name) || (name === "categorie" ? categoryPathSlug : null);
     if (!val || val === "Tous") return ["Tous"];
     return val.split(",");
   };
 
   const [categories, setCategories] = useState<string[]>(getArrayParam("categorie"));
+  const selectedCategory = categories.filter((category) => category !== "Tous");
   const [fermetes, setFermetes] = useState<string[]>(getArrayParam("fermete"));
   const [gammes, setGammes] = useState<string[]>(getArrayParam("gamme"));
   // Dimensions : sélection UNIQUE uniquement (jamais de multi-select), sur mobile comme sur desktop
@@ -182,15 +185,20 @@ export default function Boutique() {
 
   useEffect(() => {
     if (dbCategories.length === 0) return;
-    const values = (searchParams.get("categorie") || "").split(",").filter(Boolean);
+    const values = (searchParams.get("categorie") || categoryPathSlug || "").split(",").filter(Boolean);
     if (values.length === 0) return;
-    const labels = values.map((value) => dbCategories.find((category) => category.slug === value)?.label || value);
+    const labels = values.map((value) =>
+      dbCategories.find((category) =>
+        category.slug?.toLowerCase() === value.toLowerCase()
+        || category.label.toLowerCase() === value.toLowerCase()
+      )?.label || value
+    );
     setCategories((current) =>
       current.length === labels.length && current.every((value, index) => value === labels[index])
         ? current
         : labels
     );
-  }, [dbCategories, searchParams]);
+  }, [dbCategories, searchParams, categoryPathSlug]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -310,7 +318,9 @@ export default function Boutique() {
     <main className="max-w-7xl mx-auto px-4 py-6 sm:py-10">
       <div className="mb-6 sm:mb-8">
         <span className="text-xs font-bold text-primary uppercase tracking-widest">{t.shop.title}</span>
-        <h1 className="text-2xl sm:text-3xl font-black mt-1 mb-2">{t.shop.allMattresses}</h1>
+        <h1 className="text-2xl sm:text-3xl font-black mt-1 mb-2">
+          {selectedCategory.length === 1 ? selectedCategory[0] : t.shop.allMattresses}
+        </h1>
         <p className="text-sm sm:text-base text-muted-foreground">
           {products.length} {t.shop.productsFound}
           {hasMore && " (+ de résultats disponibles)"}

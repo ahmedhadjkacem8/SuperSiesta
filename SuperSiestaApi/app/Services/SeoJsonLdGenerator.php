@@ -116,6 +116,7 @@ class SeoJsonLdGenerator
      */
     public function delete(string $pageId): void
     {
+        SeoRenderCache::forget($pageId);
         SeoMeta::where('page_identifier', $pageId)->delete();
     }
 

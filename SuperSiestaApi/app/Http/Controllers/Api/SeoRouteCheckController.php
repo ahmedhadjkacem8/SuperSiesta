@@ -3,15 +3,39 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\SlugRedirectService;
 use App\Services\SeoRouteEntityResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class SeoRouteCheckController extends Controller
 {
-    public function __invoke(Request $request, SeoRouteEntityResolver $entities): Response
+    public function __invoke(
+        Request $request,
+        SeoRouteEntityResolver $entities,
+        SlugRedirectService $slugRedirects
+    ): Response
     {
-        $requestPath = parse_url((string) $request->header('X-Original-URI'), PHP_URL_PATH);
+        $originalUri = (string) $request->header('X-Original-URI');
+        $requestParts = parse_url($originalUri);
+        $requestPath = is_array($requestParts) ? ($requestParts['path'] ?? null) : null;
+
+        if ($requestPath === '/boutique') {
+            parse_str($requestParts['query'] ?? '', $query);
+            if (!array_key_exists('categorie', $query)) {
+                return response('', 204);
+            }
+
+            if (
+                !is_string($query['categorie'])
+                || trim($query['categorie']) === ''
+                || $slugRedirects->canonicalPathFor($originalUri) === null
+            ) {
+                return response('', 403);
+            }
+
+            return response('', 204);
+        }
 
         if (
             !is_string($requestPath)

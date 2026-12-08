@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Dimension;
+use App\Services\SeoRenderCache;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -69,6 +70,7 @@ class DimensionController extends BaseController
                     ->update(['sort_order' => $index]);
             }
         });
+        SeoRenderCache::forgetHome();
 
         return $this->sendResponse(null, 'Order updated');
     }

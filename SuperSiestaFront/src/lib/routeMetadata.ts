@@ -62,7 +62,8 @@ function createMetadata(titleCore: string, description: string): RouteMetadata {
 export function getRouteMetadata(pathname: string, search: string): RouteMetadata {
   const segments = pathname.split("/").filter(Boolean);
   const route = pathname.toLowerCase();
-  const category = new URLSearchParams(search).get("categorie");
+  const cleanCategory = route.match(/^\/boutique\/([^/]+)\/?$/)?.[1];
+  const category = cleanCategory || new URLSearchParams(search).get("categorie");
 
   if (route === "/") {
     return createMetadata(
@@ -70,7 +71,7 @@ export function getRouteMetadata(pathname: string, search: string): RouteMetadat
       "Découvrez les matelas et la literie Super Siesta en Tunisie : comparez les modèles, les dimensions et les prix, puis commandez en ligne dans notre boutique officielle."
     );
   }
-  if (route === "/boutique" && category) {
+  if ((route === "/boutique" || cleanCategory) && category && !category.includes(",")) {
     const categoryName = formatSlugForMetadata(category);
     return createMetadata(
       `Sélection ${categoryName} : matelas, sommiers et literie`,

@@ -40,11 +40,19 @@ describe("getRouteMetadata", () => {
     expect(metadata.description).toContain("orthopedie medicale");
   });
 
+  it("uses the category slug for clean boutique URLs", () => {
+    const metadata = getRouteMetadata("/boutique/orthopedie-medicale", "");
+
+    expect(metadata.title).toContain("Orthopedie Medicale");
+    expect(metadata.description).toContain("orthopedie medicale");
+  });
+
   it("keeps every route fallback title and description within SEO length targets", () => {
     const routes = [
       ["/", ""],
       ["/boutique", ""],
       ["/boutique", "?categorie=orthopedie-medicale"],
+      ["/boutique/orthopedie-medicale", ""],
       ["/commander", ""],
       ["/connexion", ""],
       ["/register", ""],

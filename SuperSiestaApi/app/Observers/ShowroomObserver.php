@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\Showroom;
 use App\Services\SeoJsonLdGenerator;
+use App\Services\SeoRenderCache;
 use App\Support\Slug;
 
 /**
@@ -21,16 +22,19 @@ class ShowroomObserver
 
     public function created(Showroom $showroom): void
     {
+        SeoRenderCache::forget('showrooms', 'showrooms_list');
         $this->sync($showroom);
     }
 
     public function updated(Showroom $showroom): void
     {
+        SeoRenderCache::forget('showrooms', 'showrooms_list');
         $this->sync($showroom);
     }
 
     public function deleted(Showroom $showroom): void
     {
+        SeoRenderCache::forget('showrooms', 'showrooms_list');
         $this->generator->delete($this->pageId($showroom));
     }
 

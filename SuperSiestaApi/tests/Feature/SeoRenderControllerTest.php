@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Dimension;
 use App\Models\Gamme;
 use App\Models\Product;
+use App\Models\Review;
 use App\Models\SeoMeta;
 use App\Models\SeoFlag;
 use App\Services\HomeSeoContent;
+use App\Support\Slug;
 use Database\Seeders\HomeSeoContentSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
@@ -753,13 +756,21 @@ class SeoRenderControllerTest extends TestCase
             'updated_at' => $now,
         ]);
 
+        $productId = (string) Str::uuid();
         DB::table('products')->insert([
-            'id' => (string) Str::uuid(),
+            'id' => $productId,
             'name' => 'Matelas Confort',
             'slug' => 'matelas-confort-test',
             'categorie' => $label,
+            'description' => 'Un matelas avec une description issue du catalogue.',
             'created_at' => $now,
             'updated_at' => $now,
+        ]);
+        DB::table('product_sizes')->insert([
+            'id' => (string) Str::uuid(),
+            'product_id' => $productId,
+            'label' => '140 x 190',
+            'price' => 459.9,
         ]);
 
         $seo = SeoMeta::create([
@@ -778,7 +789,9 @@ class SeoRenderControllerTest extends TestCase
             ->assertSee('name="description" content="Découvrez notre catégorie de matelas premium."', false)
             ->assertSee('<h1>' . $label . '</h1>', false)
             ->assertSee('Une sélection confortable pour mieux dormir.', false)
-            ->assertSee('<a href="/produit/matelas-confort-test">Matelas Confort</a>', false);
+            ->assertSee('<a href="/produit/matelas-confort-test">Matelas Confort</a>', false)
+            ->assertSee('Un matelas avec une description issue du catalogue.')
+            ->assertSee('140 x 190 : 459,900 DT');
 
         $this->assertSame(1, preg_match(
             '/<link rel="canonical" href="([^"]+)" \/>/',
@@ -786,34 +799,88 @@ class SeoRenderControllerTest extends TestCase
             $canonicalMatch
         ));
         $canonical = html_entity_decode($canonicalMatch[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $this->assertStringEndsWith('/boutique?categorie=' . $slug, $canonical);
+        $this->assertStringEndsWith('/boutique/' . $slug, $canonical);
         $response->assertSee('<meta property="og:url" content="' . e($canonical) . '" />', false);
 
         $sitemap = $this->get('/sitemap.xml')->assertOk();
-        $sitemap->assertSee('<loc>' . $canonical . '</loc>', false)
+        $sitemap->assertSee('/boutique?categorie=' . $slug)
             ->assertSee('<lastmod>' . $seo->fresh()->updated_at->toAtomString() . '</lastmod>', false);
 
         $this->get('/boutique?categorie=' . urlencode($label))
-            ->assertStatus(301)
-            ->assertRedirect('/boutique?categorie=' . $slug);
+            ->assertOk()
+            ->assertSee('/boutique/' . $slug . '" />', false);
     }
 
-    public function test_unknown_category_uses_boutique_canonical_and_generic_content(): void
+    public function test_unknown_category_returns_a_real_404(): void
     {
-        $response = $this->get('/boutique?categorie=unknown-category')->assertOk();
+        $this->get('/boutique?categorie=unknown-category')->assertNotFound();
+    }
 
-        $this->assertSame(1, preg_match(
-            '/<link rel="canonical" href="([^"]+)" \/>/',
-            $response->getContent(),
-            $canonicalMatch
-        ));
-        $canonical = html_entity_decode($canonicalMatch[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    public function test_multiple_valid_category_filters_remain_available_and_unknown_values_404(): void
+    {
+        $now = now();
+        DB::table('categories')->insert([
+            [
+                'id' => (string) Str::uuid(),
+                'label' => 'Matelas test',
+                'slug' => 'matelas-test',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+            [
+                'id' => (string) Str::uuid(),
+                'label' => 'Oreillers test',
+                'slug' => 'oreillers-test',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+        ]);
 
-        $this->assertStringEndsWith('/boutique', $canonical);
-        $this->assertStringNotContainsString('unknown-category', $canonical);
-        $response->assertSee('<meta property="og:url" content="' . e($canonical) . '" />', false)
+        $this->get('/boutique?categorie=matelas-test,oreillers-test')
+            ->assertOk()
             ->assertSee('<h1>Boutique de literie Super Siesta</h1>', false)
-            ->assertSee('<p>Explorez les matelas, sommiers et accessoires de literie disponibles.</p>', false);
+            ->assertSee('/boutique', false);
+        $this->get('/boutique?categorie=matelas-test,unknown-category')->assertNotFound();
+    }
+
+    public function test_seo_meta_identifier_updates_invalidate_both_render_cache_keys(): void
+    {
+        Cache::put('seo_render:old-page', ['title' => 'Old'], 300);
+        Cache::put('seo_render:new-page', ['title' => 'New'], 300);
+
+        $seoMeta = SeoMeta::create([
+            'page_identifier' => 'old-page',
+            'meta_title' => 'Old title',
+            'is_active' => true,
+        ]);
+        Cache::put('seo_render:old-page', ['title' => 'Stale old'], 300);
+        Cache::put('seo_render:new-page', ['title' => 'Stale new'], 300);
+
+        $seoMeta->update(['page_identifier' => 'new-page']);
+
+        $this->assertFalse(Cache::has('seo_render:old-page'));
+        $this->assertFalse(Cache::has('seo_render:new-page'));
+    }
+
+    public function test_review_and_dimension_updates_invalidate_homepage_render_cache(): void
+    {
+        Cache::put('seo_render:home', ['title' => 'Stale'], 300);
+        Review::create([
+            'name' => 'Test',
+            'message' => 'Avis de test',
+            'rating' => 5,
+            'is_published' => true,
+        ]);
+        $this->assertFalse(Cache::has('seo_render:home'));
+
+        Cache::put('seo_render:home', ['title' => 'Stale'], 300);
+        Dimension::create([
+            'label' => 'Dimension de test',
+            'is_standard' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->assertFalse(Cache::has('seo_render:home'));
     }
 
     public function test_product_renders_entity_content_and_fallback_metadata_without_seo_row(): void
@@ -847,6 +914,54 @@ class SeoRenderControllerTest extends TestCase
             ->assertSee('729,500 DT')
             ->assertSee('alt="Matelas Ortho Test"', false)
             ->assertSee('og:image', false);
+    }
+
+    public function test_all_normalized_product_slugs_are_used_as_canonical_urls(): void
+    {
+        $products = [
+            ['Venise+ Gold', 'venise-gold'],
+            ['Relax+', 'Matelas-relax'],
+            ['Tendresse+', 'Matelas-Tendresse+'],
+            ['Medico +', 'ortho-medical'],
+            ['Venise +', 'Matelas-Venise+'],
+            ['Soft +', 'Matelas-Soft+'],
+            ['Tendresse Pillow', 'Matelas-tendresse-pillow'],
+            ['Relax Pillow', 'Matelas-Relax-Pillow'],
+            ['Médico Pillow', 'Matelas-Médico-pillow'],
+            ['Venise Pillow', 'Matelas-Venise-pillow'],
+            ['Top Relax (Matelas Viscoélastique)', 'Matelas-top-relax-matelas-viscoélastique'],
+            ['Oreiller Orthopédique Relax Pillow', 'oreiller-ortho'],
+        ];
+
+        foreach ($products as $index => [$name, $storedSlug]) {
+            $productId = (string) Str::uuid();
+            DB::table('products')->insert([
+                'id' => $productId,
+                'name' => $name,
+                'slug' => $storedSlug,
+                'categorie' => 'Matelas',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $canonicalSlug = Slug::normalizeExisting($storedSlug, $name);
+            Cache::forget('seo_render:product_' . $canonicalSlug);
+
+            $response = $this->get('/produit/' . $canonicalSlug)->assertOk();
+            preg_match('/<link rel="canonical" href="([^"]+)" \/>/', $response->getContent(), $canonicalMatch);
+            $canonical = html_entity_decode($canonicalMatch[1] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+            $this->assertSame(
+                '/produit/' . $canonicalSlug,
+                parse_url($canonical, PHP_URL_PATH),
+                "Product {$index} ({$name}) should canonicalize to its normalized request URL."
+            );
+            $this->assertSame(
+                null,
+                parse_url($canonical, PHP_URL_QUERY),
+                "Product {$index} ({$name}) canonical URL should not contain query parameters."
+            );
+        }
     }
 
     public function test_plus_canonical_product_slugs_resolve_legacy_rows_and_redirect_old_urls(): void
@@ -950,7 +1065,7 @@ class SeoRenderControllerTest extends TestCase
 
         $this->get('/boutique?categorie=literie-premium')
             ->assertOk()
-            ->assertSee('<title>Boutique de literie | Super Siesta</title>', false)
+            ->assertSee('<title>Literie Premium | Super Siesta</title>', false)
             ->assertSee('<h1>Literie Premium</h1>', false)
             ->assertSee('Une sélection de literie premium.');
 

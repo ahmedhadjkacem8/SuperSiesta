@@ -28,14 +28,14 @@ class SeoRenderController extends Controller
 
     public function render(Request $request, string $slug = null)
     {
+        $routeName = $request->route()->getName();
         $canonicalPath = app(SlugRedirectService::class)->canonicalPathFor($request->getRequestUri());
-        if ($canonicalPath !== null && $canonicalPath !== $request->getRequestUri()) {
+        $categoryUrl = $routeName === 'seo.boutique' && $request->query->has('categorie');
+        if (!$categoryUrl && $canonicalPath !== null && $canonicalPath !== $request->getRequestUri()) {
             return redirect()->to($canonicalPath, 301);
         }
 
         // Reconstitue l'identifiant selon le type de route appelée
-        $routeName = $request->route()->getName(); // ex: 'seo.produit'
-
         $identifier = match ($routeName) {
             'seo.home'       => 'home',
             'seo.about'      => 'a-propos',
@@ -76,12 +76,9 @@ class SeoRenderController extends Controller
                 $identifier = 'blog_' . $blogPost->slug;
             }
         } elseif ($routeName === 'seo.categorie') {
-            $category = Categorie::query()->get()->first(
-                fn (Categorie $candidate): bool =>
-                    (string) ($candidate->slug ?: Slug::make($candidate->label ?: (string) $candidate->id)) === $slug
-            );
+            $category = $this->findCategory($slug);
             abort_unless($category, 404);
-            $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
+            $categorySlug = $this->categorySlug($category);
             $identifier = 'categorie_' . $categorySlug;
         } elseif ($routeName === 'seo.gamme') {
             $gamme = $this->routeEntities->gamme($slug);
@@ -95,18 +92,22 @@ class SeoRenderController extends Controller
         }
 
         if ($routeName === 'seo.boutique') {
-            $requestedCategory = $request->query('categorie');
-
-            if (is_string($requestedCategory) && $requestedCategory !== '') {
-                $categories = Categorie::query()->get(['id', 'label', 'slug', 'description']);
-                $category = $categories->first(fn (Categorie $candidate): bool =>
-                    (string) ($candidate->slug ?: Slug::make($candidate->label ?: (string) $candidate->id)) === $requestedCategory
-                ) ?? $categories->first(fn (Categorie $candidate): bool =>
-                    $candidate->label === $requestedCategory
+            if ($request->query->has('categorie')) {
+                $requestedCategory = $request->query('categorie');
+                abort_unless(is_string($requestedCategory) && trim($requestedCategory) !== '', 404);
+                $requestedSlugs = explode(',', $requestedCategory);
+                $matchedCategories = array_map(
+                    fn (string $requestedSlug): ?Categorie =>
+                        trim($requestedSlug) === '' ? null : $this->findCategory(trim($requestedSlug)),
+                    $requestedSlugs
                 );
+                abort_if(in_array(null, $matchedCategories, true), 404);
 
-                if ($category) {
-                    $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
+                if (count($matchedCategories) === 1) {
+                    $matchedCategory = $matchedCategories[0] ?? null;
+                    abort_unless($matchedCategory instanceof Categorie, 404);
+                    $category = $matchedCategory;
+                    $categorySlug = $this->categorySlug($category);
                     $identifier = 'categorie_' . $categorySlug;
                 }
             }
@@ -142,10 +143,11 @@ class SeoRenderController extends Controller
             return SeoMeta::where('page_identifier', $identifier)->first();
         });
 
-        $fallbackTitle = match ($routeName) {
+        $fallbackTitle = $category
+            ? $category->label . ' | Super Siesta'
+            : match ($routeName) {
             'seo.produit' => $product->name . ' | Super Siesta',
             'seo.blog' => $blogPost->title . ' | Blog Super Siesta',
-            'seo.categorie' => $category->label . ' | Super Siesta',
             'seo.gamme' => $gamme->name . ' | Super Siesta',
             'seo.boutique' => 'Boutique de literie | Super Siesta',
             'seo.showrooms' => 'Nos showrooms | Super Siesta',
@@ -154,13 +156,14 @@ class SeoRenderController extends Controller
             'seo.blog_index' => 'Conseils literie et sommeil | Super Siesta',
             default => 'Super Siesta | Matelas et literie',
         };
-        $fallbackDescription = match ($routeName) {
+        $fallbackDescription = $category
+            ? ($this->seoPlainText($category->description)
+                ?: "Découvrez notre sélection de {$category->label} chez Super Siesta.")
+            : match ($routeName) {
             'seo.produit' => $this->seoPlainText($product->description)
                 ?: "Découvrez {$product->name} et ses dimensions chez Super Siesta.",
             'seo.blog' => $this->seoPlainText($blogPost->excerpt)
                 ?: $this->seoPlainText($blogPost->content),
-            'seo.categorie' => $this->seoPlainText($category->description)
-                ?: "Découvrez notre sélection de {$category->label} chez Super Siesta.",
             'seo.gamme' => $this->seoPlainText($gamme->description)
                 ?: "Découvrez la gamme {$gamme->name} chez Super Siesta.",
             'seo.boutique' => 'Explorez les matelas, sommiers et accessoires de literie Super Siesta.',
@@ -203,11 +206,12 @@ class SeoRenderController extends Controller
         }
 
         if ($category) {
-            $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
-            $url = $frontUrl . '/boutique?categorie=' . $categorySlug;
+            $categorySlug = $this->categorySlug($category);
+            $url = $frontUrl . '/boutique/' . $categorySlug;
             $bodyContent = $this->buildCategorySeoBody($category);
         } elseif ($product) {
-            $url = $frontUrl . '/produit/' . $product->slug;
+            $canonicalProductSlug = Slug::normalizeExisting((string) $product->slug, (string) $product->name);
+            $url = $frontUrl . '/produit/' . $canonicalProductSlug;
             $bodyContent = $this->buildProductSeoBody($product, $frontUrl);
         } elseif ($blogPost) {
             $url = $frontUrl . '/blog/' . $blogPost->slug;
@@ -430,10 +434,35 @@ HTML;
             ->where('categorie', $category->label)
             ->whereNotNull('slug')
             ->where('slug', '!=', '')
+            ->with('sizes')
             ->orderBy('sort_order')
             ->orderBy('created_at')
-            ->get(['name', 'slug']);
-        $html .= $this->renderProductLinks($products);
+            ->get(['id', 'name', 'slug', 'description']);
+        if ($products->isNotEmpty()) {
+            $html .= '<section><h2>Produits</h2><ul>';
+            foreach ($products as $product) {
+                $productSlug = Slug::normalizeExisting((string) $product->slug, (string) $product->name);
+                $html .= '<li><a href="/produit/' . e($productSlug) . '">' . e($product->name) . '</a>';
+                $productDescription = $this->homeRichText($product->description);
+                if ($productDescription !== '') {
+                    $html .= '<div>' . $productDescription . '</div>';
+                }
+
+                $pricedSizes = $product->sizes->filter(
+                    static fn ($size): bool => (float) $size->price > 0
+                );
+                if ($pricedSizes->isNotEmpty()) {
+                    $html .= '<ul>';
+                    foreach ($pricedSizes as $size) {
+                        $price = number_format((float) $size->price, 3, ',', ' ');
+                        $html .= '<li>' . e($size->label) . ' : ' . $price . ' DT</li>';
+                    }
+                    $html .= '</ul>';
+                }
+                $html .= '</li>';
+            }
+            $html .= '</ul></section>';
+        }
 
         return $html . '</main>';
     }
@@ -446,7 +475,7 @@ HTML;
         if ($categories->isNotEmpty()) {
             $html .= '<section><h2>Catégories</h2><ul>';
             foreach ($categories as $category) {
-                $categorySlug = $category->slug ?: Slug::make($category->label ?: (string) $category->id);
+                $categorySlug = $this->categorySlug($category);
                 $href = '/boutique?categorie=' . $categorySlug;
                 $html .= '<li><a href="' . e($href) . '">' . e($category->label) . '</a></li>';
             }
@@ -468,11 +497,39 @@ HTML;
     {
         $items = '';
         foreach ($products as $product) {
-            $href = '/produit/' . $product->slug;
+            $href = '/produit/' . Slug::normalizeExisting((string) $product->slug, (string) $product->name);
             $items .= '<li><a href="' . e($href) . '">' . e($product->name) . '</a></li>';
         }
 
         return $items === '' ? '<p>Aucun produit disponible pour le moment.</p>' : '<ul>' . $items . '</ul>';
+    }
+
+    private function findCategory(string $requestedSlug): ?Categorie
+    {
+        $normalizedSlug = Slug::make($requestedSlug);
+
+        return Categorie::query()->get(['id', 'label', 'slug', 'description'])->first(
+            function (Categorie $candidate) use ($requestedSlug, $normalizedSlug): bool {
+                $candidateSlug = $this->categorySlug($candidate);
+
+                return mb_strtolower($candidateSlug, 'UTF-8') === mb_strtolower($requestedSlug, 'UTF-8')
+                    || mb_strtolower($candidateSlug, 'UTF-8') === mb_strtolower($normalizedSlug, 'UTF-8')
+                    || mb_strtolower((string) $candidate->label, 'UTF-8') === mb_strtolower($requestedSlug, 'UTF-8');
+            }
+        );
+    }
+
+    private function categorySlug(Categorie $category): string
+    {
+        $storedSlug = (string) $category->slug;
+        if ($storedSlug === '') {
+            $storedSlug = Slug::make((string) ($category->label ?: $category->id));
+        }
+
+        return Slug::normalizeExisting(
+            $storedSlug,
+            (string) ($category->label ?: $category->id)
+        );
     }
 
     private function buildGammeSeoBody(Gamme $gamme, string $frontUrl): string

@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { CartProvider } from "@/context/CartContext";
 import { LanguageProvider, AdminLanguageProvider } from "@/context/LanguageContext";
 import { AuthProvider } from "@/hooks/useAuthSecure";
@@ -56,6 +56,7 @@ import { initAdvancedMatching } from "@/services/metaPixel";
 import { initAdsAttribution } from "@/services/adsAttribution";
 import { useAuth } from "@/hooks/useAuthSecure";
 import { getRouteMetadata } from "@/lib/routeMetadata";
+import { normalizeExistingSlug } from "@/lib/slug";
 import { useHomeSeoContent } from "@/hooks/useHomeSeoContent";
 import { useHomeSeoMeta } from "@/hooks/useHomeSeoMeta";
 import { getHomepageOgImage } from "@/lib/siteMetadata";
@@ -124,11 +125,13 @@ function RouteMetadataUpdater() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const isHomepage = pathname.toLowerCase() === "/";
-  const slugPath = /^\/(?:produit|blog|gamme|boutique)\/[^/]+/i.test(pathname)
-    || (pathname.toLowerCase() === "/boutique" && new URLSearchParams(search).has("categorie"))
+  const cleanCategoryMatch = pathname.match(/^\/boutique\/([^/]+)\/?$/i);
+  const cleanCategorySlug = cleanCategoryMatch?.[1];
+  const slugPath = /^\/(?:produit|blog|gamme)\/[^/]+/i.test(pathname)
     ? `${pathname}${search}`
     : null;
   const { data: homeSeoContent } = useHomeSeoContent({ enabled: isHomepage });
+  const homeSeoMeta = homeSeoContent?.meta;
   const homeSeoMetaQuery = useHomeSeoMeta({ enabled: isHomepage });
 
   React.useEffect(() => {
@@ -157,9 +160,13 @@ function RouteMetadataUpdater() {
   }, [isHomepage, homeSeoMetaQuery.isError, homeSeoMetaQuery.error]);
 
   React.useEffect(() => {
-    const metadata = isHomepage && homeSeoContent?.meta
-      ? homeSeoContent.meta
-      : getRouteMetadata(pathname, search);
+    const metadataPath = cleanCategorySlug ? "/boutique" : pathname;
+    const metadataSearch = cleanCategorySlug
+      ? `?categorie=${encodeURIComponent(cleanCategorySlug)}`
+      : search;
+    const metadata = isHomepage && homeSeoMeta
+      ? homeSeoMeta
+      : getRouteMetadata(metadataPath, metadataSearch);
     document.title = metadata.title;
 
     const setMetaContent = (selector: string, attribute: "name" | "property", key: string, content: string) => {
@@ -173,17 +180,21 @@ function RouteMetadataUpdater() {
     };
 
     const params = new URLSearchParams(search);
-    const category = params.get("categorie");
+    const category = cleanCategorySlug || params.get("categorie");
     const canonicalUrl = new URL(pathname, window.location.origin);
     if (pathname.toLowerCase() === "/boutique" && category) {
-      const categorySlug = category
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/œ/g, "oe")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
-      canonicalUrl.searchParams.set("categorie", categorySlug);
+      const categories = category.split(",");
+      if (categories.length === 1) {
+        const categorySlug = normalizeExistingSlug(categories[0]);
+        canonicalUrl.pathname = `/boutique/${categorySlug}`;
+        canonicalUrl.search = "";
+      } else {
+        canonicalUrl.pathname = "/boutique";
+        canonicalUrl.search = "";
+      }
+    } else if (cleanCategorySlug) {
+      canonicalUrl.pathname = `/boutique/${normalizeExistingSlug(cleanCategorySlug)}`;
+      canonicalUrl.search = "";
     }
 
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -213,17 +224,12 @@ function RouteMetadataUpdater() {
     pathname,
     search,
     isHomepage,
-    homeSeoContent?.meta?.title,
-    homeSeoContent?.meta?.description,
+    cleanCategorySlug,
+    homeSeoMeta,
     homeSeoMetaQuery.data?.og_image,
   ]);
 
   return null;
-}
-
-function CategorySlugRedirect() {
-  const { slug = "" } = useParams();
-  return <Navigate to={`/boutique?categorie=${encodeURIComponent(slug)}`} replace />;
 }
 
 const App = () => (
@@ -242,7 +248,7 @@ const App = () => (
               {/* Public routes */}
               <Route path="/" element={<PublicLayout><Index /></PublicLayout>} />
               <Route path="/boutique" element={<PublicLayout><Boutique /></PublicLayout>} />
-              <Route path="/boutique/:slug" element={<CategorySlugRedirect />} />
+              <Route path="/boutique/:slug" element={<PublicLayout><Boutique /></PublicLayout>} />
               <Route path="/produit/:slug" element={<PublicLayout><ProduitDetail /></PublicLayout>} />
               <Route path="/commander" element={<PublicLayout><Commander /></PublicLayout>} />
               <Route path="/connexion" element={<PublicLayout><Connexion /></PublicLayout>} />
