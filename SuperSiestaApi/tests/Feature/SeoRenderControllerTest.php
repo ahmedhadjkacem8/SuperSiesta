@@ -1048,7 +1048,7 @@ class SeoRenderControllerTest extends TestCase
         DB::table('blog_posts')->insert([
             'id' => (string) Str::uuid(),
             'title' => 'Bien choisir son matelas',
-            'slug' => 'choisir-son-matelas',
+            'slug' => 'choisir son matelas',
             'excerpt' => 'Nos conseils pour choisir un matelas.',
             'content' => "Premier paragraphe.\n\nDeuxième paragraphe.",
             'image_url' => '/uploads/blog-posts/choisir.jpg',
@@ -1066,6 +1066,7 @@ class SeoRenderControllerTest extends TestCase
             ->assertSee('Premier paragraphe.')
             ->assertSee('Deuxième paragraphe.')
             ->assertSee('Auteur : Super Siesta')
+            ->assertSee('<link rel="canonical" href="https://siestaofficiel.com/blog/choisir-son-matelas" />', false)
             ->assertSee('<time datetime="' . $publishedAt->toDateString() . '">', false)
             ->assertSee('alt="Bien choisir son matelas"', false);
         $this->assertStringContainsString('"@type":"Article"', $html);

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useDeferredValue, useTransition } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useOptimizedProducts, type ProductFilters } from "@/hooks/useOptimizedProducts";
 import { useGammes } from "@/hooks/useGammes";
 import ProductCard from "@/components/ProductCard";
@@ -11,6 +11,7 @@ import { trackSearch } from "@/services/metaPixel";
 import { trackGASearch } from "@/services/analytics";
 import { useLanguage } from "@/context/LanguageContext";
 import { yieldToMain } from "@/utils/yieldToMain";
+import { buildBoutiqueUrl } from "@/lib/boutiqueUrl";
 
 // ------------------------------------------------------------------
 // Composants définis EN DEHORS de Boutique() : leur identité ne change
@@ -121,7 +122,9 @@ function MobileSheet({
 export default function Boutique() {
   const { t } = useLanguage();
   const { slug: categoryPathSlug } = useParams<{ slug?: string }>();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   // Build initial filters from URL params to avoid an extra unfiltered fetch
   const initialFilters: ProductFilters = {};
   const requestedCategory = searchParams.get("categorie") || categoryPathSlug;
@@ -269,14 +272,18 @@ export default function Boutique() {
 
     // Update URL params to reflect active filters
     const sp = new URLSearchParams();
-    if (filters.categorie) {
-      const categorySlugs = categories.map((label) => dbCategories.find((category) => category.label === label)?.slug || label);
-      sp.set('categorie', categorySlugs.join(','));
-    }
     if (filters.fermete) sp.set('fermete', fermetes.join(','));
     if (filters.gamme) sp.set('gamme', gammes.join(','));
     if (filters.dimension) sp.set('dimension', dimensions[0]);
-    setSearchParams(sp, { replace: true });
+
+    const categorySlugs = filters.categorie
+      ? categories.map((label) => dbCategories.find((category) => category.label === label)?.slug || label)
+      : [];
+    const nextUrl = buildBoutiqueUrl(categorySlugs, sp);
+    const currentUrl = `${location.pathname}${location.search}`;
+    if (nextUrl !== currentUrl) {
+      navigate(nextUrl, { replace: true });
+    }
 
     // Immediate client-side filtering for snappy UI
     try {

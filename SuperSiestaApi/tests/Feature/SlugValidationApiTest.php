@@ -171,6 +171,24 @@ class SlugValidationApiTest extends TestCase
             ->assertOk();
     }
 
+    public function test_published_blog_post_resolves_by_its_normalized_slug(): void
+    {
+        $legacySlug = 'Relax matelas en Tunisie';
+        DB::table('blog_posts')->insert([
+            'id' => (string) Str::uuid(),
+            'title' => $legacySlug,
+            'slug' => $legacySlug,
+            'content' => 'Article de test.',
+            'published' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->getJson('/api/blog-posts/relax-matelas-en-tunisie')
+            ->assertOk()
+            ->assertJsonPath('data.slug', $legacySlug);
+    }
+
     public function test_slug_validation_rejects_malformed_values_for_article_gamme_and_updates(): void
     {
         $invalidSlugs = [
