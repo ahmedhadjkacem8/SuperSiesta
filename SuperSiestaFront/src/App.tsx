@@ -241,7 +241,7 @@ function RouteMetadataUpdater() {
     const params = new URLSearchParams(search);
     const category = cleanCategorySlug || params.get("categorie");
     const canonicalUrl = new URL(pathname, getProductionSiteUrl());
-    if (pathname.toLowerCase() === "/boutique" && category) {
+    if (pathname.toLowerCase() === "/boutique" && category && params.size === 1) {
       const categories = category.split(",");
       if (categories.length === 1) {
         const categorySlug = normalizeExistingSlug(categories[0]);
@@ -251,8 +251,10 @@ function RouteMetadataUpdater() {
         canonicalUrl.pathname = "/boutique";
         canonicalUrl.search = "";
       }
-    } else if (cleanCategorySlug) {
-      canonicalUrl.pathname = `/boutique/${normalizeExistingSlug(cleanCategorySlug)}`;
+    } else if (pathname.toLowerCase().startsWith("/boutique/")) {
+      canonicalUrl.pathname = cleanCategorySlug && params.size === 0
+        ? `/boutique/${normalizeExistingSlug(cleanCategorySlug)}`
+        : "/boutique";
       canonicalUrl.search = "";
     }
 

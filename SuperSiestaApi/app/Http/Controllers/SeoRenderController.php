@@ -19,6 +19,7 @@ use App\Services\SlugRedirectService;
 use App\Support\Slug;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class SeoRenderController extends Controller
 {
@@ -30,8 +31,13 @@ class SeoRenderController extends Controller
     {
         $routeName = $request->route()->getName();
         $canonicalPath = app(SlugRedirectService::class)->canonicalPathFor($request->getRequestUri());
-        $categoryUrl = $routeName === 'seo.boutique' && $request->query->has('categorie');
-        if (!$categoryUrl && $canonicalPath !== null && $canonicalPath !== $request->getRequestUri()) {
+        $queryCategory = $request->query('categorie');
+        $isSingleCategoryQuery = $routeName === 'seo.boutique'
+            && is_string($queryCategory)
+            && trim($queryCategory) !== ''
+            && !str_contains($queryCategory, ',')
+            && count($request->query->all()) === 1;
+        if ($canonicalPath !== null && $canonicalPath !== $request->getRequestUri()) {
             return redirect()->to($canonicalPath, 301);
         }
 
@@ -207,14 +213,20 @@ class SeoRenderController extends Controller
 
         if ($category) {
             $categorySlug = $this->categorySlug($category);
-            $url = $frontUrl . '/boutique/' . $categorySlug;
+            $hasCategoryLandingCanonical = $routeName === 'seo.categorie'
+                ? count($request->query->all()) === 0
+                : $isSingleCategoryQuery;
+            $url = $hasCategoryLandingCanonical
+                ? $frontUrl . '/boutique/' . $categorySlug
+                : $frontUrl . '/boutique';
             $bodyContent = $this->buildCategorySeoBody($category);
         } elseif ($product) {
             $canonicalProductSlug = Slug::normalizeExisting((string) $product->slug, (string) $product->name);
             $url = $frontUrl . '/produit/' . $canonicalProductSlug;
             $bodyContent = $this->buildProductSeoBody($product, $frontUrl);
         } elseif ($blogPost) {
-            $url = $frontUrl . '/blog/' . $blogPost->slug;
+            $canonicalBlogSlug = Slug::normalizeExisting((string) $blogPost->slug, (string) $blogPost->title);
+            $url = $frontUrl . '/blog/' . $canonicalBlogSlug;
             $bodyContent = $this->buildBlogSeoBody($blogPost, $frontUrl);
         } elseif ($gamme) {
             $canonicalGammeSlug = Slug::normalizeExisting((string) $gamme->slug, (string) $gamme->name);
@@ -279,9 +291,16 @@ class SeoRenderController extends Controller
                         '@id' => $productionSiteUrl . '/#organization',
                         'name' => 'Super Siesta',
                         'url' => $productionSiteUrl . '/',
+                        'email' => 'contact@siestaofficiel.com',
                         'logo' => [
                             '@type' => 'ImageObject',
                             'url' => $this->absoluteOgImageUrl($productionSiteUrl, '/images/logo.png'),
+                        ],
+                        'contactPoint' => [
+                            '@type' => 'ContactPoint',
+                            'contactType' => 'customer service',
+                            'email' => 'contact@siestaofficiel.com',
+                            'availableLanguage' => ['French', 'Arabic'],
                         ],
                     ],
                     [
@@ -514,12 +533,16 @@ HTML;
     {
         $html = '<main><h1>Boutique de literie Super Siesta</h1>'
             . '<p>Explorez les matelas, sommiers et accessoires de literie disponibles.</p>';
-        $categories = Categorie::query()->orderBy('sort_order')->get(['id', 'label', 'slug']);
+        $categoryColumns = ['id', 'label', 'updated_at'];
+        if (Schema::hasColumn('categories', 'slug')) {
+            $categoryColumns[] = 'slug';
+        }
+        $categories = Categorie::query()->orderBy('sort_order')->get($categoryColumns);
         if ($categories->isNotEmpty()) {
             $html .= '<section><h2>Catégories</h2><ul>';
             foreach ($categories as $category) {
                 $categorySlug = $this->categorySlug($category);
-                $href = '/boutique?categorie=' . $categorySlug;
+                $href = '/boutique/' . $categorySlug;
                 $html .= '<li><a href="' . e($href) . '">' . e($category->label) . '</a></li>';
             }
             $html .= '</ul></section>';
@@ -564,7 +587,7 @@ HTML;
 
     private function categorySlug(Categorie $category): string
     {
-        $storedSlug = (string) $category->slug;
+        $storedSlug = trim((string) $category->slug);
         if ($storedSlug === '') {
             $storedSlug = Slug::make((string) ($category->label ?: $category->id));
         }
@@ -667,7 +690,7 @@ HTML;
             ->get(['title', 'slug', 'excerpt', 'published_at']);
         $html = '<main><h1>Conseils literie et sommeil</h1><ul>';
         foreach ($posts as $post) {
-            $href = '/blog/' . $post->slug;
+            $href = '/blog/' . Slug::normalizeExisting((string) $post->slug, (string) $post->title);
             $html .= '<li><article><h2><a href="' . e($href) . '">' . e($post->title) . '</a></h2>';
             $excerpt = $this->seoPlainText($post->excerpt);
             if ($excerpt !== '') {
@@ -892,9 +915,16 @@ HTML;
                 '@id' => $siteUrl . '/#organization',
                 'name' => 'Super Siesta',
                 'url' => $siteUrl . '/',
+                'email' => 'contact@siestaofficiel.com',
                 'logo' => [
                     '@type' => 'ImageObject',
                     'url' => $siteUrl . '/images/logo.png',
+                ],
+                'contactPoint' => [
+                    '@type' => 'ContactPoint',
+                    'contactType' => 'customer service',
+                    'email' => 'contact@siestaofficiel.com',
+                    'availableLanguage' => ['French', 'Arabic'],
                 ],
             ];
         }
@@ -1001,7 +1031,11 @@ HTML;
             $items[] = ['name' => $category->label, 'url' => $siteUrl . '/boutique/' . $this->categorySlug($category)];
         } elseif ($routeName === 'seo.blog') {
             $items[] = ['name' => 'Blog', 'url' => $siteUrl . '/blog'];
-            $items[] = ['name' => $blogPost?->title ?? $pageTitle, 'url' => $siteUrl . '/blog/' . (string) $blogPost?->slug];
+            $blogSlug = Slug::normalizeExisting(
+                (string) $blogPost?->slug,
+                (string) $blogPost?->title
+            );
+            $items[] = ['name' => $blogPost?->title ?? $pageTitle, 'url' => $siteUrl . '/blog/' . $blogSlug];
         } elseif ($routeName === 'seo.gamme') {
             $items[] = ['name' => $gamme?->name ?? $pageTitle, 'url' => $siteUrl . '/gamme/' . Slug::normalizeExisting((string) $gamme?->slug, (string) $gamme?->name)];
         } else {
@@ -1075,7 +1109,7 @@ HTML;
             $data['name'] = 'Super Siesta';
         }
         if (array_intersect($types, ['Organization', 'ContactPoint'])) {
-            unset($data['email']);
+            $data['email'] = 'contact@siestaofficiel.com';
         }
         if (in_array('Product', $types, true)) {
             unset($data['aggregateRating'], $data['review']);
@@ -1261,7 +1295,9 @@ HTML;
         if ($favoritePosts->isNotEmpty()) {
             $favoriteItems = '';
             foreach ($favoritePosts as $post) {
-                $postHref = $post->slug ? $this->homeHref($frontUrl, '/blog/' . $post->slug) : null;
+                $postHref = $post->slug
+                    ? $this->homeHref($frontUrl, '/blog/' . Slug::normalizeExisting((string) $post->slug, (string) $post->title))
+                    : null;
                 $categoryText = $this->homeText($post->category ?: 'Article');
                 $postLink = $this->homeAnchor($postHref, $post->title);
                 $favoriteItems .= '<li>';
@@ -1503,7 +1539,9 @@ HTML;
         if ($blogPosts->isNotEmpty()) {
             $blogItems = '';
             foreach ($blogPosts as $post) {
-                $postHref = $post->slug ? $this->homeHref($frontUrl, '/blog/' . $post->slug) : null;
+                $postHref = $post->slug
+                    ? $this->homeHref($frontUrl, '/blog/' . Slug::normalizeExisting((string) $post->slug, (string) $post->title))
+                    : null;
                 $categoryText = $this->homeText($post->category);
                 $postTitle = $this->homeAnchor($postHref, $post->title);
                 $excerpt = $this->homeText($post->excerpt);

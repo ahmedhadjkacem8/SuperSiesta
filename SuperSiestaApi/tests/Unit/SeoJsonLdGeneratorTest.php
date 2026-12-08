@@ -75,7 +75,7 @@ class SeoJsonLdGeneratorTest extends TestCase
         $this->assertArrayNotHasKey('dateModified', $jsonLd);
     }
 
-    public function test_organization_schema_uses_approved_brand_without_an_unresolved_email(): void
+    public function test_organization_schema_uses_the_canonical_contact_email(): void
     {
         config(['app.name' => 'A Different Application Name']);
 
@@ -83,8 +83,8 @@ class SeoJsonLdGeneratorTest extends TestCase
 
         $this->assertSame('Super Siesta', $jsonLd['name']);
         $this->assertSame('https://siestaofficiel.com', $jsonLd['url']);
-        $this->assertArrayNotHasKey('email', $jsonLd);
-        $this->assertArrayNotHasKey('email', $jsonLd['contactPoint']);
+        $this->assertSame('contact@siestaofficiel.com', $jsonLd['email']);
+        $this->assertSame('contact@siestaofficiel.com', $jsonLd['contactPoint']['email']);
     }
 
     public function test_gamme_collection_schema_uses_its_public_route_and_name(): void

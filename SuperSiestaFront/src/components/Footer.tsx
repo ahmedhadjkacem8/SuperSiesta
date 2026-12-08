@@ -121,11 +121,11 @@ export default function Footer() {
             <li className="flex items-center gap-2">
               <Mail className="w-4 h-4 text-primary flex-shrink-0" aria-hidden="true" />
               <a
-                href={`mailto:${settings.contact_email || "contact@supersiesta.tn"}`}
+                href={`mailto:${settings.contact_email || "contact@siestaofficiel.com"}`}
                 className="inline-flex min-h-11 items-center hover:text-primary transition-colors"
                 dir="ltr"
               >
-                {settings.contact_email || "contact@supersiesta.tn"}
+                {settings.contact_email || "contact@siestaofficiel.com"}
               </a>
             </li>
             <li className="flex items-start gap-2">

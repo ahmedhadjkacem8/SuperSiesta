@@ -799,7 +799,11 @@ class SeoRenderControllerTest extends TestCase
             'is_active' => true,
         ]);
 
-        $response = $this->get('/boutique?categorie=' . $slug)
+        $this->get('/boutique?categorie=' . $slug)
+            ->assertStatus(301)
+            ->assertRedirect('/boutique/' . $slug);
+
+        $response = $this->get('/boutique/' . $slug)
             ->assertOk()
             ->assertSee('<title>Premium Comfort en Tunisie : modèles et prix | Super Siesta</title>', false)
             ->assertSee('<h1>' . $label . '</h1>', false)
@@ -819,12 +823,14 @@ class SeoRenderControllerTest extends TestCase
         $this->assertSeoMetadataLengths($response->getContent());
 
         $sitemap = $this->get('/sitemap.xml')->assertOk();
-        $sitemap->assertSee('/boutique?categorie=' . $slug)
-            ->assertSee('<lastmod>' . $seo->fresh()->updated_at->toAtomString() . '</lastmod>', false);
+        $categoryUpdatedAt = DB::table('categories')->where('label', $label)->value('updated_at');
+        $sitemap->assertSee('/boutique/' . $slug)
+            ->assertDontSee('?categorie=', false)
+            ->assertSee('<lastmod>' . \Illuminate\Support\Carbon::parse($categoryUpdatedAt)->toAtomString() . '</lastmod>', false);
 
         $this->get('/boutique?categorie=' . urlencode($label))
-            ->assertOk()
-            ->assertSee('/boutique/' . $slug . '" />', false);
+            ->assertStatus(301)
+            ->assertRedirect('/boutique/' . $slug);
     }
 
     public function test_unknown_category_returns_a_real_404(): void
@@ -855,7 +861,10 @@ class SeoRenderControllerTest extends TestCase
         $this->get('/boutique?categorie=matelas-test,oreillers-test')
             ->assertOk()
             ->assertSee('<h1>Boutique de literie Super Siesta</h1>', false)
-            ->assertSee('/boutique', false);
+            ->assertSee('<link rel="canonical" href="https://siestaofficiel.com/boutique" />', false);
+        $this->get('/boutique?categorie=matelas-test&tri=prix')
+            ->assertOk()
+            ->assertSee('<link rel="canonical" href="https://siestaofficiel.com/boutique" />', false);
         $this->get('/boutique?categorie=matelas-test,unknown-category')->assertNotFound();
     }
 
@@ -1088,11 +1097,13 @@ class SeoRenderControllerTest extends TestCase
         Cache::forget('seo_render:gamme_collection-confort');
 
         $this->get('/boutique/literie-premium')
-            ->assertStatus(301)
-            ->assertRedirect('/boutique?categorie=literie-premium');
-
-        $categoryHtml = $this->get('/boutique?categorie=literie-premium')
             ->assertOk()
+            ->assertSee('<link rel="canonical" href="https://siestaofficiel.com/boutique/literie-premium" />', false);
+
+        $this->get('/boutique?categorie=literie-premium')
+            ->assertStatus(301)
+            ->assertRedirect('/boutique/literie-premium');
+        $categoryHtml = $this->get('/boutique/literie-premium')
             ->assertSee('<title>Literie Premium en Tunisie : modèles et prix | Super Siesta</title>', false)
             ->assertSee('<h1>Literie Premium</h1>', false)
             ->assertSee('Une sélection de literie premium.')
@@ -1148,7 +1159,7 @@ class SeoRenderControllerTest extends TestCase
             'is_active' => true,
         ]);
 
-        $path = '/boutique?categorie=' . $categorySlug;
+        $path = '/boutique/' . $categorySlug;
         $googlebotResponse = $this->get($path, ['User-Agent' => 'Googlebot'])->assertOk();
         $browserResponse = $this->get($path, ['User-Agent' => 'Mozilla/5.0'])->assertOk();
         $html = $googlebotResponse->getContent();

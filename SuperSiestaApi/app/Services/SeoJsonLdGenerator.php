@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Storage;
 class SeoJsonLdGenerator
 {
     private const BRAND_NAME = 'Super Siesta';
+    private const CONTACT_EMAIL = 'contact@siestaofficiel.com';
 
     /** The canonical public base URL used for page and entity URLs. */
     protected string $frontUrl;
@@ -353,7 +354,8 @@ class SeoJsonLdGenerator
 
     protected function buildArticle(object $post, string $pageId): array
     {
-        $url       = "{$this->frontUrl}/blog/{$post->slug}";
+        $postSlug  = Slug::normalizeExisting((string) $post->slug, (string) $post->title);
+        $url       = "{$this->frontUrl}/blog/{$postSlug}";
         $imageUrl  = $this->resolveImageUrl($post->image_url ?? null);
         $published = $post->published_at?->toIso8601String();
 
@@ -428,9 +430,11 @@ class SeoJsonLdGenerator
             'name'       => self::BRAND_NAME,
             'url'        => $this->frontUrl,
             'logo'       => "{$this->frontUrl}/images/logo.png",
+            'email'      => self::CONTACT_EMAIL,
             'contactPoint' => [
                 '@type'             => 'ContactPoint',
                 'contactType'       => 'customer service',
+                'email'             => self::CONTACT_EMAIL,
                 'availableLanguage' => ['French', 'Arabic'],
             ],
         ];

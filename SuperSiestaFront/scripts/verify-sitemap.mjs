@@ -1,4 +1,5 @@
 const sitemapUrl = process.argv[2] ?? "https://siestaofficiel.com/sitemap.xml";
+const canonicalSiteUrl = new URL(process.argv[3] ?? new URL(sitemapUrl).origin).origin;
 
 function decodeEntities(value) {
   return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code) => {
@@ -47,8 +48,35 @@ if (urls.length === 0) {
 }
 
 const failures = [];
+const uniqueUrls = new Set(urls);
+if (uniqueUrls.size !== urls.length) {
+  failures.push("Sitemap contains duplicate URLs.");
+  console.error("FAIL Sitemap contains duplicate URLs.");
+}
+for (const url of urls) {
+  try {
+    if (new URL(url).search) {
+      failures.push(`Sitemap URL contains a query string: ${url}`);
+      console.error(`FAIL Sitemap URL contains a query string: ${url}`);
+    }
+  } catch (error) {
+    failures.push(`Invalid sitemap URL ${url}: ${error.message}`);
+    console.error(`FAIL Invalid sitemap URL ${url}: ${error.message}`);
+  }
+}
+
+function getCanonical(html, responseUrl) {
+  const canonicals = [...html.matchAll(/<link\b[^>]*>/gi)]
+    .map((match) => match[0])
+    .filter((tag) => (getAttribute(tag, "rel") ?? "").toLowerCase().split(/\s+/).includes("canonical"))
+    .map((tag) => getAttribute(tag, "href"))
+    .filter(Boolean);
+  return canonicals.length === 1 ? new URL(canonicals[0], responseUrl).href : null;
+}
+
 for (const url of urls) {
   const issues = [];
+  const isCategoryUrl = /^\/boutique\/[^/]+\/?$/.test(new URL(url).pathname);
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": "Googlebot" },
@@ -75,15 +103,41 @@ for (const url of urls) {
       issues.push("robots meta contains noindex");
     }
 
-    const canonicals = [...html.matchAll(/<link\b[^>]*>/gi)]
-      .map((match) => match[0])
-      .filter((tag) => (getAttribute(tag, "rel") ?? "").toLowerCase().split(/\s+/).includes("canonical"))
-      .map((tag) => getAttribute(tag, "href"))
-      .filter(Boolean);
-    if (canonicals.length !== 1) {
-      issues.push(`Expected one canonical, found ${canonicals.length}`);
-    } else if (new URL(canonicals[0], response.url).href !== new URL(url).href) {
-      issues.push(`Canonical mismatch: ${canonicals[0]}`);
+    const canonical = getCanonical(html, response.url);
+    if (canonical === null) {
+      issues.push("Expected exactly one canonical URL");
+    } else {
+      const sitemapLocation = new URL(url);
+      const expectedCanonical = new URL(
+        `${sitemapLocation.pathname}${sitemapLocation.search}`,
+        canonicalSiteUrl
+      ).href;
+      if (canonical !== expectedCanonical) {
+        issues.push(`Canonical mismatch: ${canonical}`);
+      }
+    }
+
+    if (isCategoryUrl) {
+      const h1Tags = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)];
+      const h1Text = h1Tags[0]?.[1].replace(/<[^>]*>/g, "").trim() ?? "";
+      if (h1Tags.length !== 1 || !h1Text) {
+        issues.push("Expected exactly one non-empty category H1");
+      }
+
+      const jsonLdScripts = [...html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)]
+        .filter((match) => (getAttribute(match[0].slice(0, match[0].indexOf(">") + 1), "type") ?? "").toLowerCase() === "application/ld+json");
+      const hasValidJsonLd = jsonLdScripts.some((match) => {
+        const content = match[0].slice(match[0].indexOf(">") + 1, match[0].lastIndexOf("</script>")).trim();
+        try {
+          JSON.parse(content);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      if (!hasValidJsonLd) {
+        issues.push("Expected valid application/ld+json structured data");
+      }
     }
   } catch (error) {
     issues.push(error.message);
@@ -93,7 +147,95 @@ for (const url of urls) {
     failures.push(`${url}: ${issues.join("; ")}`);
     console.error(`FAIL ${url}: ${issues.join("; ")}`);
   } else {
-    console.log(`PASS ${url}: 200, indexable, self-canonical`);
+    const categoryChecks = isCategoryUrl ? ", one H1, valid JSON-LD" : "";
+    console.log(`PASS ${url}: 200, indexable, self-canonical${categoryChecks}`);
+  }
+}
+
+const sitemapOrigin = new URL(sitemapUrl).origin;
+const categorySlugs = urls
+  .map((url) => new URL(url))
+  .filter((url) => /^\/boutique\/[^/]+\/?$/.test(url.pathname))
+  .map((url) => decodeURIComponent(url.pathname.split("/").filter(Boolean)[1]));
+
+for (const slug of categorySlugs) {
+  const legacyUrl = new URL("/boutique", sitemapOrigin);
+  legacyUrl.searchParams.set("categorie", slug);
+  try {
+    const redirectResponse = await fetch(legacyUrl, {
+      headers: { "User-Agent": "Googlebot" },
+      redirect: "manual",
+    });
+    const location = redirectResponse.headers.get("location");
+    const expectedUrl = new URL(`/boutique/${slug}`, sitemapOrigin).href;
+    if (redirectResponse.status !== 301 || !location || new URL(location, legacyUrl).href !== expectedUrl) {
+      failures.push(`${legacyUrl}: expected one 301 redirect to ${expectedUrl}`);
+      console.error(`FAIL ${legacyUrl}: expected one 301 redirect to ${expectedUrl}`);
+      continue;
+    }
+
+    const targetResponse = await fetch(expectedUrl, {
+      headers: { "User-Agent": "Googlebot" },
+      redirect: "manual",
+    });
+    if (targetResponse.status !== 200) {
+      failures.push(`${expectedUrl}: redirect target returned HTTP ${targetResponse.status}`);
+      console.error(`FAIL ${expectedUrl}: redirect target returned HTTP ${targetResponse.status}`);
+    } else {
+      console.log(`PASS ${legacyUrl}: one 301 to a 200 canonical URL`);
+    }
+  } catch (error) {
+    failures.push(`${legacyUrl}: ${error.message}`);
+    console.error(`FAIL ${legacyUrl}: ${error.message}`);
+  }
+}
+
+const unknownUrl = new URL("/boutique", sitemapOrigin);
+unknownUrl.searchParams.set("categorie", `__unknown-category-${Date.now()}__`);
+try {
+  const response = await fetch(unknownUrl, {
+    headers: { "User-Agent": "Googlebot" },
+    redirect: "manual",
+  });
+  if (response.status !== 404) {
+    failures.push(`${unknownUrl}: expected HTTP 404, got ${response.status}`);
+    console.error(`FAIL ${unknownUrl}: expected HTTP 404, got ${response.status}`);
+  } else {
+    console.log(`PASS ${unknownUrl}: unknown category returns 404`);
+  }
+} catch (error) {
+  failures.push(`${unknownUrl}: ${error.message}`);
+  console.error(`FAIL ${unknownUrl}: ${error.message}`);
+}
+
+if (categorySlugs.length >= 2) {
+  const multiCategoryUrl = new URL("/boutique", sitemapOrigin);
+  multiCategoryUrl.searchParams.set("categorie", `${categorySlugs[0]},${categorySlugs[1]}`);
+  const filterUrls = [
+    multiCategoryUrl,
+    new URL("/boutique?tri=prix", sitemapOrigin),
+    new URL(`/boutique?categorie=${encodeURIComponent(categorySlugs[0])}&tri=prix`, sitemapOrigin),
+  ];
+
+  for (const filterUrl of filterUrls) {
+    try {
+      const response = await fetch(filterUrl, {
+        headers: { "User-Agent": "Googlebot" },
+        redirect: "manual",
+      });
+      const html = await response.text();
+      const canonical = getCanonical(html, response.url || filterUrl.href);
+      const expectedCanonical = new URL("/boutique", canonicalSiteUrl).href;
+      if (response.status !== 200 || canonical !== expectedCanonical) {
+        failures.push(`${filterUrl}: expected HTTP 200 and canonical ${expectedCanonical}`);
+        console.error(`FAIL ${filterUrl}: expected HTTP 200 and canonical ${expectedCanonical}`);
+      } else {
+        console.log(`PASS ${filterUrl}: filter remains functional with /boutique canonical`);
+      }
+    } catch (error) {
+      failures.push(`${filterUrl}: ${error.message}`);
+      console.error(`FAIL ${filterUrl}: ${error.message}`);
+    }
   }
 }
 

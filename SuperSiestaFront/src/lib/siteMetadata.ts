@@ -100,7 +100,7 @@ function normalizeSchemaNode(value: Record<string, unknown>, siteUrl: string): R
     normalized.name = "Super Siesta";
   }
   if (types.includes("Organization") || types.includes("ContactPoint")) {
-    delete normalized.email;
+    normalized.email = "contact@siestaofficiel.com";
   }
   if (types.includes("Product")) {
     delete normalized.aggregateRating;
@@ -164,9 +164,16 @@ function withSiteSchemas(
     "@id": `${siteUrl}/#organization`,
     name: "Super Siesta",
     url: `${siteUrl}/`,
+    email: "contact@siestaofficiel.com",
     logo: {
       "@type": "ImageObject",
       url: toProductionAbsoluteUrl("/images/logo.png", siteUrl),
+    },
+    contactPoint: {
+      "@type": "ContactPoint",
+      contactType: "customer service",
+      email: "contact@siestaofficiel.com",
+      availableLanguage: ["French", "Arabic"],
     },
   };
   const website: Record<string, unknown> = {

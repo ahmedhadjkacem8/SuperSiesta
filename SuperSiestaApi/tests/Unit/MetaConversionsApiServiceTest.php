@@ -127,7 +127,7 @@ class MetaConversionsApiServiceTest extends TestCase
         ]);
 
         $userData = [
-            'email' => 'client@supersiesta.tn',
+            'email' => 'client@example.test',
             'phone' => '+216 20 123 456',
             'full_name' => 'Foulen Ben Foulen',
             'city' => 'Sousse',

@@ -19,6 +19,7 @@ import { Share2, Store, Star } from "lucide-react";
 import { getImageUrl } from "@/utils/imageUtils";
 import { useGammes } from "@/hooks/useGammes";
 import { useBlogPosts } from "@/hooks/useBlog"; 
+import { normalizeExistingSlug } from "@/lib/slug";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 
@@ -210,10 +211,10 @@ export default function AdminSettings() {
     { label: "Mon Panier / Commander", value: "/commander" },
   ];
 
-  const catLinks = (categories || []).map(c => ({ label: `Collection: ${c.label}`, value: `/boutique?categorie=${c.slug}` }));
+  const catLinks = (categories || []).map(c => ({ label: `Collection: ${c.label}`, value: `/boutique/${c.slug}` }));
   const gammeLinks = (gammesData || []).map(g => ({ label: `Gamme: ${g.name}`, value: `/gamme/${g.slug}` }));
   const productLinks = (products || []).map(p => ({ label: `Produit: ${p.name}`, value: `/produit/${(p as any).slug || p.id}` }));
-  const blogLinks = (postsData || []).map(p => ({ label: `Article: ${p.title}`, value: `/blog/${p.slug}` }));
+  const blogLinks = (postsData || []).map(p => ({ label: `Article: ${p.title}`, value: `/blog/${normalizeExistingSlug(p.slug)}` }));
 
   const allLinks = [...staticPages, ...catLinks, ...gammeLinks, ...productLinks, ...blogLinks];
   const isCustomLink = !!promoForm.link_url && !allLinks.some(l => l.value === promoForm.link_url);

@@ -100,18 +100,23 @@ class SlugRedirectService
         $canonicalPath = null;
 
         if ($prefix === 'boutique' && count($segments) === 2) {
-            $canonicalSlug = $this->canonicalSlug('category', $segments[1]);
-            if ($canonicalSlug !== null) {
-                $canonicalPath = '/boutique?categorie=' . $canonicalSlug;
+            if ($queryString === '') {
+                $canonicalSlug = $this->canonicalSlug('category', $segments[1]);
+                if ($canonicalSlug !== null) {
+                    $canonicalPath = '/boutique/' . $canonicalSlug;
+                }
             }
         } elseif ($prefix === 'boutique' && count($segments) === 1 && $queryString !== '') {
             parse_str($queryString, $query);
-            if (isset($query['categorie']) && is_string($query['categorie'])) {
-                $slugs = explode(',', $query['categorie']);
-                $canonicalSlugs = array_map(fn (string $slug): ?string => $this->canonicalSlug('category', $slug), $slugs);
-                if (!in_array(null, $canonicalSlugs, true)) {
-                    $query['categorie'] = implode(',', $canonicalSlugs);
-                    $canonicalPath = '/boutique?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+            if (
+                count($query) === 1
+                && isset($query['categorie'])
+                && is_string($query['categorie'])
+                && !str_contains($query['categorie'], ',')
+            ) {
+                $canonicalSlug = $this->canonicalSlug('category', $query['categorie']);
+                if ($canonicalSlug !== null) {
+                    $canonicalPath = '/boutique/' . $canonicalSlug;
                 }
             }
         } elseif (count($segments) === 2) {
@@ -134,7 +139,7 @@ class SlugRedirectService
             return null;
         }
 
-        if ($queryString !== '' && !str_contains($canonicalPath, '?')) {
+        if ($queryString !== '' && !str_contains($canonicalPath, '?') && $prefix !== 'boutique') {
             $canonicalPath .= '?' . $queryString;
         }
 
@@ -203,7 +208,12 @@ class SlugRedirectService
         }
 
         if ($type === 'category' && $category) {
-            return (string) ($category->slug ?: Slug::make($category->label ?: (string) $category->id));
+            $storedSlug = trim((string) $category->slug);
+
+            return Slug::normalizeExisting(
+                $storedSlug !== '' ? $storedSlug : Slug::make($category->label ?: (string) $category->id),
+                $category->label ?: (string) $category->id
+            );
         }
 
         if (!Schema::hasTable('slug_redirects')) {
@@ -227,7 +237,12 @@ class SlugRedirectService
         };
 
         if ($entity instanceof Categorie) {
-            return (string) ($entity->slug ?: Slug::make($entity->label ?: (string) $entity->id));
+            $storedSlug = trim((string) $entity->slug);
+
+            return Slug::normalizeExisting(
+                $storedSlug !== '' ? $storedSlug : Slug::make($entity->label ?: (string) $entity->id),
+                $entity->label ?: (string) $entity->id
+            );
         }
 
         return $entity ? (string) $entity->slug : (string) $redirect->new_slug;

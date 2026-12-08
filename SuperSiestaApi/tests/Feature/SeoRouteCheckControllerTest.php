@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 class SeoRouteCheckControllerTest extends TestCase
@@ -111,9 +110,10 @@ class SeoRouteCheckControllerTest extends TestCase
             'slug' => 'matelas',
         ]);
 
-        $this->get('/boutique/matelas')
-            ->assertStatus(Response::HTTP_MOVED_PERMANENTLY)
-            ->assertRedirect('/boutique?categorie=matelas');
+        $this->assertSame(
+            '/boutique/matelas',
+            app(\App\Services\SlugRedirectService::class)->canonicalPathFor('/boutique/matelas')
+        );
 
         $this->get('/boutique/inexistant')
             ->assertNotFound();

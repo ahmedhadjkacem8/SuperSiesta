@@ -17,6 +17,7 @@ import { useBlogPosts } from "@/hooks/useBlog";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import { useHeroSlides, useHeroSlidesActions, HeroSlide } from "@/hooks/useHeroSlides";
+import { normalizeExistingSlug } from "@/lib/slug";
 
 interface FormState {
   title: string;
@@ -66,7 +67,7 @@ export default function AdminHeroSlides() {
 
   const gammeLinks = (gammes || []).map(g => ({ label: `Gamme: ${g.name}`, value: `/gamme/${g.slug}` }));
   const productLinks = (products || []).map(p => ({ label: `Produit: ${p.name}`, value: `/produit/${p.slug}` }));
-  const blogLinks = (posts || []).map(p => ({ label: `Blog: ${p.title}`, value: `/blog/${p.slug}` }));
+  const blogLinks = (posts || []).map(p => ({ label: `Blog: ${p.title}`, value: `/blog/${normalizeExistingSlug(p.slug)}` }));
 
   const allLinks = [...staticPages, ...gammeLinks, ...productLinks, ...blogLinks];
   const isCustomLink = !!form.cta_link && !allLinks.some(l => l.value === form.cta_link);

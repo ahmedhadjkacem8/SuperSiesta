@@ -67,7 +67,7 @@ export default function MetaApiTesterModal({ open, onOpenChange }: MetaApiTester
   const [backendConfig, setBackendConfig] = useState<MetaConfigBackend | null>(null);
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [testEventName, setTestEventName] = useState("PageView");
-  const [userEmail, setUserEmail] = useState("client_test@supersiesta.tn");
+  const [userEmail, setUserEmail] = useState("client_test@example.test");
   const [userPhone, setUserPhone] = useState("21620123456");
   const [userName, setUserName] = useState("Ahmed Kacem");
   const [userCity, setUserCity] = useState("Tunis");

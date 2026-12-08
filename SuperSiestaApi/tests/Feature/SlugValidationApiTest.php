@@ -301,6 +301,21 @@ class SlugValidationApiTest extends TestCase
         $this->assertDatabaseHas('categories', ['label' => 'Living Room?', 'slug' => 'living-room-3']);
     }
 
+    public function test_category_index_exposes_a_canonical_slug_for_legacy_categories_without_one(): void
+    {
+        DB::table('categories')->insert([
+            'id' => (string) Str::uuid(),
+            'label' => 'Ortho-médical',
+            'slug' => '',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->getJson('/api/categories')
+            ->assertOk()
+            ->assertJsonPath('data.0.slug', 'ortho-medical');
+    }
+
     private function productPayload(array $overrides = []): array
     {
         return array_merge([

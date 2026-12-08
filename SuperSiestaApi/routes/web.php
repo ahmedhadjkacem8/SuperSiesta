@@ -47,6 +47,7 @@ Route::get('/sitemap.xml', function (Request $request) {
     )->values();
     $isRouteSlug = static fn (string $slug): bool => Slug::isValid($slug);
     $frontUrl = rtrim(env('FRONTEND_URL', $request->getSchemeAndHttpHost()), '/');
+    $seenLocations = [];
 
     $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
@@ -134,17 +135,22 @@ Route::get('/sitemap.xml', function (Request $request) {
 
                 $categoriesBySlug = Categorie::query()
                     ->get($categoryColumns)
-                    ->keyBy(static fn (Categorie $category): string =>
-                        (string) ($category->slug ?: Slug::make($category->label ?: (string) $category->id))
-                    );
+                    ->keyBy(static function (Categorie $category): string {
+                        $label = (string) ($category->label ?: $category->id);
+                        $storedSlug = trim((string) $category->slug);
+
+                        return Slug::normalizeExisting(
+                            $storedSlug !== '' ? $storedSlug : Slug::make($label),
+                            $label
+                        );
+                    });
             }
             $category = $categoriesBySlug->get($categorySlug);
             if (!$isRouteSlug($categorySlug) || !$category) {
                 continue;
             }
             $entityUpdatedAt = $category->updated_at;
-            $path = 'boutique';
-            $query = ['categorie' => $categorySlug];
+            $path = 'boutique/' . $categorySlug;
         } elseif (str_starts_with($path, 'showroom_')) {
             $path = 'showrooms';
         } elseif (str_starts_with($path, 'blog_')) {
@@ -167,6 +173,10 @@ Route::get('/sitemap.xml', function (Request $request) {
         if ($query !== []) {
             $loc .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         }
+        if (isset($seenLocations[$loc])) {
+            continue;
+        }
+        $seenLocations[$loc] = true;
 
         $xml .= "  <url>\n";
         $xml .= "    <loc>" . htmlspecialchars($loc, ENT_XML1 | ENT_QUOTES, 'UTF-8') . "</loc>\n";
@@ -176,6 +186,77 @@ Route::get('/sitemap.xml', function (Request $request) {
         }
         $xml .= "    <priority>{$priority}</priority>\n";
         $xml .= "    <changefreq>{$changefreq}</changefreq>\n";
+        $xml .= "  </url>\n";
+    }
+
+    $categoryColumns = ['id', 'label', 'updated_at'];
+    if (Schema::hasColumn('categories', 'slug')) {
+        $categoryColumns[] = 'slug';
+    }
+    foreach (Categorie::query()->orderBy('sort_order')->get($categoryColumns) as $category) {
+        $label = (string) ($category->label ?: $category->id);
+        $storedSlug = trim((string) $category->slug);
+        $categorySlug = Slug::normalizeExisting(
+            $storedSlug !== '' ? $storedSlug : Slug::make($label),
+            $label
+        );
+        if (!$isRouteSlug($categorySlug)) {
+            continue;
+        }
+
+        $categorySeoMeta = $allEntries->firstWhere('page_identifier', 'categorie_' . $categorySlug)
+            ?? ($storedSlug !== '' ? $allEntries->firstWhere('page_identifier', 'categorie_' . $storedSlug) : null);
+        if ($categorySeoMeta && (
+            !$categorySeoMeta->is_active
+            || preg_match('/\bnoindex\b/i', (string) $categorySeoMeta->meta_robots)
+        )) {
+            continue;
+        }
+
+        $loc = $frontUrl . '/boutique/' . $categorySlug;
+        if (isset($seenLocations[$loc])) {
+            continue;
+        }
+        $seenLocations[$loc] = true;
+
+        $xml .= "  <url>\n";
+        $xml .= '    <loc>' . htmlspecialchars($loc, ENT_XML1 | ENT_QUOTES, 'UTF-8') . "</loc>\n";
+        if ($category->updated_at) {
+            $xml .= "    <lastmod>" . e($category->updated_at->toAtomString()) . "</lastmod>\n";
+        }
+        $xml .= '    <priority>' . ($categorySeoMeta->priority ?? '0.8') . "</priority>\n";
+        $xml .= '    <changefreq>' . ($categorySeoMeta->changefreq ?? 'weekly') . "</changefreq>\n";
+        $xml .= "  </url>\n";
+    }
+
+    foreach (BlogPost::published()->get(['title', 'slug', 'updated_at']) as $post) {
+        $postSlug = Slug::normalizeExisting((string) $post->slug, (string) $post->title);
+        if (!$isRouteSlug($postSlug)) {
+            continue;
+        }
+
+        $postSeoMeta = $allEntries->firstWhere('page_identifier', 'blog_' . $postSlug)
+            ?? $allEntries->firstWhere('page_identifier', 'blog_' . $post->slug);
+        if ($postSeoMeta && (
+            !$postSeoMeta->is_active
+            || preg_match('/\bnoindex\b/i', (string) $postSeoMeta->meta_robots)
+        )) {
+            continue;
+        }
+
+        $loc = $frontUrl . '/blog/' . $postSlug;
+        if (isset($seenLocations[$loc])) {
+            continue;
+        }
+        $seenLocations[$loc] = true;
+
+        $xml .= "  <url>\n";
+        $xml .= '    <loc>' . htmlspecialchars($loc, ENT_XML1 | ENT_QUOTES, 'UTF-8') . "</loc>\n";
+        if ($post->updated_at) {
+            $xml .= "    <lastmod>" . e($post->updated_at->toAtomString()) . "</lastmod>\n";
+        }
+        $xml .= '    <priority>' . ($postSeoMeta->priority ?? '0.7') . "</priority>\n";
+        $xml .= '    <changefreq>' . ($postSeoMeta->changefreq ?? 'weekly') . "</changefreq>\n";
         $xml .= "  </url>\n";
     }
 
@@ -194,11 +275,12 @@ Route::get('/sitemap.xml', function (Request $request) {
             continue;
         }
 
-        $loc = htmlspecialchars(
-            $frontUrl . '/produit/' . $productSlug,
-            ENT_XML1 | ENT_QUOTES,
-            'UTF-8'
-        );
+        $rawLoc = $frontUrl . '/produit/' . $productSlug;
+        if (isset($seenLocations[$rawLoc])) {
+            continue;
+        }
+        $seenLocations[$rawLoc] = true;
+        $loc = htmlspecialchars($rawLoc, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $xml .= "  <url>\n";
         $xml .= "    <loc>{$loc}</loc>\n";
         if ($product->updated_at) {
@@ -225,11 +307,12 @@ Route::get('/sitemap.xml', function (Request $request) {
             continue;
         }
 
-        $loc = htmlspecialchars(
-            $frontUrl . '/gamme/' . $gammeSlug,
-            ENT_XML1 | ENT_QUOTES,
-            'UTF-8'
-        );
+        $rawLoc = $frontUrl . '/gamme/' . $gammeSlug;
+        if (isset($seenLocations[$rawLoc])) {
+            continue;
+        }
+        $seenLocations[$rawLoc] = true;
+        $loc = htmlspecialchars($rawLoc, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $xml .= "  <url>\n";
         $xml .= "    <loc>{$loc}</loc>\n";
         if ($gamme->updated_at) {

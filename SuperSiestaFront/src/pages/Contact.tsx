@@ -197,7 +197,7 @@ export default function Contact() {
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-accent rounded-xl flex items-center justify-center"><Mail className="w-5 h-5 text-primary" /></div>
-                <div><p className="text-sm font-bold">{t.contact.email}</p><p className="text-sm text-muted-foreground" dir="ltr">{settings.contact_email || "contact@supersiesta.tn"}</p></div>
+                <div><p className="text-sm font-bold">{t.contact.email}</p><p className="text-sm text-muted-foreground" dir="ltr">{settings.contact_email || "contact@siestaofficiel.com"}</p></div>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-accent rounded-xl flex items-center justify-center"><Clock className="w-5 h-5 text-primary" /></div>

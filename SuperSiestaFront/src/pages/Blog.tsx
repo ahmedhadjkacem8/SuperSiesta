@@ -6,6 +6,7 @@ import useEmblaCarousel from "embla-carousel-react";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import { BlogPost, getBlogVideoStreamUrl, useBlogPosts } from "@/hooks/useBlog";
 import { getImageUrl } from "@/utils/imageUtils";
+import { normalizeExistingSlug } from "@/lib/slug";
 
 interface BlogPostMediaProps {
   post: BlogPost;
@@ -154,7 +155,7 @@ export default function Blog() {
                   {posts.filter(p => p.is_favorite).map(post => (
                     <div key={post.id} className="flex-[0_0_85%] sm:flex-[0_0_60%] md:flex-[0_0_50%] lg:flex-[0_0_33.33%] min-w-0 pl-4">
                       <Link
-                        to={`/blog/${post.slug}`}
+                        to={`/blog/${normalizeExistingSlug(post.slug)}`}
                         className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300"
                       >
                         <div className="relative">
@@ -240,7 +241,7 @@ export default function Blog() {
             {filtered.map((post) => (
               <motion.div key={post.id} variants={fadeInUp}>
                 <Link
-                  to={`/blog/${post.slug}`}
+                  to={`/blog/${normalizeExistingSlug(post.slug)}`}
                   className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300"
                 >
                   <div className="relative">

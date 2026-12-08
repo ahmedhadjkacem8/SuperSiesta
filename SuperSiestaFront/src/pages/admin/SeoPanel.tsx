@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import SeoImageUploader from "@/components/admin/SeoImageUploader";
+import { normalizeExistingSlug } from "@/lib/slug";
 
 const AdminHomeSeo = React.lazy(() => import("./AdminHomeSeo"));
 
@@ -30,10 +31,10 @@ const getPagePath = (identifier: string): string => {
     return `/produit/${identifier.replace("product_", "")}`;
   }
   if (identifier.startsWith("categorie_")) {
-    return `/boutique?categorie=${identifier.replace("categorie_", "")}`;
+    return `/boutique/${identifier.replace("categorie_", "")}`;
   }
   if (identifier.startsWith("blog_")) {
-    return `/blog/${identifier.replace("blog_", "")}`;
+    return `/blog/${normalizeExistingSlug(identifier.replace("blog_", ""))}`;
   }
   if (identifier.startsWith("showroom_")) {
     return `/showrooms?showroom=${identifier}`;

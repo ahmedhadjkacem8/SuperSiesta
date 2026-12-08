@@ -25,8 +25,16 @@ class ProductController extends BaseController
                 ? $request->categorie
                 : explode(',', (string) $request->categorie);
             $labels = Categorie::query()
-                ->whereIn('slug', $categories)
-                ->pluck('label', 'slug')
+                ->get(['slug', 'label'])
+                ->mapWithKeys(static function (Categorie $category): array {
+                    $storedSlug = trim((string) $category->slug);
+                    $slug = Slug::normalizeExisting(
+                        $storedSlug !== '' ? $storedSlug : Slug::make((string) $category->label),
+                        (string) $category->label
+                    );
+
+                    return [$slug => $category->label];
+                })
                 ->all();
             $query->whereIn('categorie', array_map(
                 static fn (string $category): string => $labels[$category] ?? $category,

@@ -33,7 +33,12 @@ describe("production site metadata", () => {
 
     expect(result["@graph"]).toEqual(expect.arrayContaining([
       expect.objectContaining({ "@type": "CustomSchema", name: "Réglage administrateur" }),
-      expect.objectContaining({ "@type": "Organization", name: "Super Siesta" }),
+      expect.objectContaining({
+        "@type": "Organization",
+        name: "Super Siesta",
+        email: "contact@siestaofficiel.com",
+        contactPoint: expect.objectContaining({ email: "contact@siestaofficiel.com" }),
+      }),
       expect.objectContaining({ "@type": "WebSite", name: "Super Siesta" }),
     ]));
     expect(getHomepageJsonLd(null)).toMatchObject({
@@ -68,16 +73,18 @@ describe("production site metadata", () => {
     expect(offer.priceCurrency).toBe("TND");
   });
 
-  it("normalizes legacy Organization branding and omits the unresolved contact email", () => {
+  it("normalizes legacy Organization branding and enforces the canonical contact email", () => {
     const result = getHomepageJsonLd({
       "@type": "Organization",
       name: "Super Siesta Best",
       email: "contact@example.com",
+      contactPoint: { "@type": "ContactPoint", email: "contact@example.com" },
     }) as { "@graph": Array<Record<string, unknown>> };
     const organization = result["@graph"].find((node) => node["@type"] === "Organization");
 
     expect(organization?.name).toBe("Super Siesta");
-    expect(organization).not.toHaveProperty("email");
+    expect(organization?.email).toBe("contact@siestaofficiel.com");
+    expect(organization?.contactPoint).toMatchObject({ email: "contact@siestaofficiel.com" });
   });
 
   it("extracts product metadata and creates route breadcrumbs", () => {

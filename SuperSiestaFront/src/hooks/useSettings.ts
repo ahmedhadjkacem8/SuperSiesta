@@ -23,7 +23,7 @@ export interface SiteSettings {
 
 const defaultSettings: SiteSettings = {
   contact_phone: "+216 99 015 100",
-  contact_email: "contact@supersiesta.tn",
+  contact_email: "contact@siestaofficiel.com",
   contact_address: "Tunis, Tunisie",
   contact_facebook: "#",
   contact_instagram: "#",

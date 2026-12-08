@@ -53,6 +53,7 @@ class SitemapTest extends TestCase
 
         Schema::create('blog_posts', function (Blueprint $table): void {
             $table->uuid('id')->primary();
+            $table->string('title')->nullable();
             $table->string('slug')->unique();
             $table->boolean('published')->default(false);
             $table->timestamps();
@@ -61,6 +62,21 @@ class SitemapTest extends TestCase
 
     public function test_sitemap_includes_static_pages_and_all_gammes_without_seo_meta(): void
     {
+        DB::table('categories')->insert([
+            'id' => 'f404b22a-c8a1-4b9e-90e0-7f6cefa31351',
+            'label' => 'Orthopédique',
+            'slug' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('blog_posts')->insert([
+            'id' => 'f404b22a-c8a1-4b9e-90e0-7f6cefa31352',
+            'title' => 'Article publié',
+            'slug' => 'article-publie',
+            'published' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         DB::table('gammes')->insert([
             [
                 'id' => 'd7157076-090f-42f5-a678-558c32035001',
@@ -93,10 +109,17 @@ class SitemapTest extends TestCase
             '/showrooms',
             '/a-propos',
             '/contact',
+            '/boutique/orthopedique',
+            '/blog/article-publie',
             '/gamme/collection-confort',
             '/gamme/collection-relax',
         ] as $path) {
             $this->assertContains($path, $paths);
+        }
+
+        $this->assertSame(count($locs), count(array_unique($locs)));
+        foreach (array_map('parse_url', $locs) as $parsed) {
+            $this->assertArrayNotHasKey('query', $parsed);
         }
     }
 
@@ -362,8 +385,12 @@ class SitemapTest extends TestCase
 
         $this->assertContains('/produit/fauteuil-medical-plus-confort', array_column($parsed, 'path'));
         $this->assertNotContains('/produit/fauteuil%20m%C3%A9dical%20%26%20confort', array_column($parsed, 'path'));
-        $this->assertContains('categorie=orthopedie-medicale', array_column($parsed, 'query'));
-        $this->assertNotContains('categorie=ancienne-categorie', array_column($parsed, 'query'));
+        $this->assertContains('/boutique/orthopedie-medicale', array_column($parsed, 'path'));
+        $this->assertNotContains('/boutique/ancienne-categorie', array_column($parsed, 'path'));
+        $this->assertSame(count($locs), count(array_unique($locs)));
+        foreach ($parsed as $url) {
+            $this->assertArrayNotHasKey('query', $url);
+        }
         $showroomPaths = array_filter(
             array_column($parsed, 'path'),
             static fn (?string $path): bool => $path === '/showrooms'
@@ -412,7 +439,8 @@ class SitemapTest extends TestCase
 
         $this->get('/sitemap.xml')
             ->assertOk()
-            ->assertSee('categorie=orthopedie-medicale', false);
+            ->assertSee('/boutique/orthopedie-medicale', false)
+            ->assertDontSee('?categorie=', false);
     }
 
     public function test_sitemap_excludes_missing_unpublished_noindex_entities_and_invalid_gammes(): void

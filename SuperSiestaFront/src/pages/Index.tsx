@@ -29,6 +29,7 @@ import { HomeSeoBlock, useHomeSeoContent } from "@/hooks/useHomeSeoContent";
 import { useHomeSeoMeta } from "@/hooks/useHomeSeoMeta";
 import HomeSeoPresentationTitle from "@/components/seo/HomeSeoPresentationTitle";
 import { findHomeSeoProductBySlug } from "@/lib/homeSeoProduct";
+import { normalizeExistingSlug } from "@/lib/slug";
 import {
   getProductionSiteUrl,
   shouldRenderHomepageFaqJsonLd,
@@ -594,7 +595,7 @@ useEffect(() => {
                 {currentPosts.map((post) => (
                   <Link
                     key={post.id}
-                    to={`/blog/${post.slug}`}
+                    to={`/blog/${normalizeExistingSlug(post.slug)}`}
                     className="group flex gap-3 items-center py-2.5 first:pt-0 last:pb-0"
                   >
                     <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-muted/50">
@@ -1050,7 +1051,7 @@ return (
                 key={c.id}
                 variants={fadeInUp}
                 whileHover={{ y: -5, scale: 1.02 }}
-                onClick={() => navigate(`/boutique?categorie=${encodeURIComponent(c.slug?.trim() || c.label)}`)}
+                onClick={() => navigate(`/boutique/${normalizeExistingSlug(c.slug?.trim() || c.label)}`)}
                 className={`rounded-2xl p-6 text-center shadow-sm hover:shadow-xl transition-all group relative overflow-hidden flex flex-col items-center justify-center min-h-[160px] ${
                   categories.length > 5 ? 'min-w-[240px] max-w-[260px] snap-center shrink-0 flex-1' : 'w-full'
                 }`}
@@ -1440,7 +1441,7 @@ return (
             {blogPosts.map((post) => (
               <motion.div key={post.id} variants={fadeInUp}>
                 <Link
-                  to={`/blog/${post.slug}`}
+                  to={`/blog/${normalizeExistingSlug(post.slug)}`}
                   className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 text-left rtl:text-right"
                 >
                   {/* IMAGE */}

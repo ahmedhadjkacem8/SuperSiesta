@@ -63,7 +63,7 @@ class MetaTestController extends BaseController
         // Default test user data if none supplied
         if (empty($userData)) {
             $userData = [
-                'email' => 'test_user@supersiesta.tn',
+                'email' => 'test_user@example.test',
                 'phone' => '21620123456',
                 'full_name' => 'Test Meta User',
                 'city' => 'Tunis',

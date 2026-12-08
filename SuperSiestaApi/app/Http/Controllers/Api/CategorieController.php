@@ -12,6 +12,14 @@ class CategorieController extends BaseController
     public function index(): JsonResponse
     {
         $categories = Categorie::orderBy('sort_order', 'asc')->get();
+        $categories->each(function (Categorie $category): void {
+            $storedSlug = trim((string) $category->slug);
+            $category->slug = Slug::normalizeExisting(
+                $storedSlug !== '' ? $storedSlug : Slug::make((string) $category->label),
+                (string) $category->label
+            );
+        });
+
         return $this->sendResponse($categories, 'Categories retrieved successfully');
     }
 
