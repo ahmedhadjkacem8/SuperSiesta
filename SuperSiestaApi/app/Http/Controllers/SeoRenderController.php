@@ -214,11 +214,14 @@ class SeoRenderController extends Controller
         $bodyContent = '';
 
         $homeSeoContent = null;
+        $lcpImage = null;
         if ($routeName === 'seo.home') {
             $homeSeoContent = app(HomeSeoContent::class)->resolve();
             $bodyContent = $this->buildHomeContent($frontUrl, $homeSeoContent);
             $title = $homeSeoContent['meta']['title'];
             $description = $homeSeoContent['meta']['description'];
+            $heroSlide = HeroSlide::active()->orderBy('sort_order')->first(['image_url', 'mobile_image_url']);
+            $lcpImage = $this->optimizedImageAttrs($frontUrl, $heroSlide?->mobile_image_url ?: $heroSlide?->image_url, 768, true);
         }
 
         if ($category) {
@@ -229,21 +232,38 @@ class SeoRenderController extends Controller
             $url = $hasCategoryLandingCanonical
                 ? $frontUrl . '/boutique/' . $categorySlug
                 : $frontUrl . '/boutique';
-            $bodyContent = $this->buildCategorySeoBody($category);
+            $bodyContent = $this->buildCategorySeoBody($category, $frontUrl);
+            $firstCategoryProduct = Product::query()
+                ->where('categorie', $category->label)
+                ->whereNotNull('image')
+                ->orderBy('sort_order')
+                ->orderBy('created_at')
+                ->first(['image']);
+            $lcpImage = $this->optimizedImageAttrs($frontUrl, $firstCategoryProduct?->image, 384, true);
         } elseif ($product) {
             $canonicalProductSlug = Slug::normalizeExisting((string) $product->slug, (string) $product->name);
             $url = $frontUrl . '/produit/' . $canonicalProductSlug;
             $bodyContent = $this->buildProductSeoBody($product, $frontUrl);
+            $firstProductImage = $product->image ?: (is_array($product->images) ? ($product->images[0] ?? null) : null);
+            $lcpImage = $this->optimizedImageAttrs($frontUrl, $firstProductImage, 768, true);
         } elseif ($blogPost) {
             $canonicalBlogSlug = Slug::normalizeExisting((string) $blogPost->slug, (string) $blogPost->title);
             $url = $frontUrl . '/blog/' . $canonicalBlogSlug;
             $bodyContent = $this->buildBlogSeoBody($blogPost, $frontUrl);
+            $lcpImage = $this->optimizedImageAttrs($frontUrl, $blogPost->image_url, 768, true);
         } elseif ($gamme) {
             $canonicalGammeSlug = Slug::normalizeExisting((string) $gamme->slug, (string) $gamme->name);
             $url = $frontUrl . '/gamme/' . $canonicalGammeSlug;
             $bodyContent = $this->buildGammeSeoBody($gamme, $frontUrl);
+            $lcpImage = $this->optimizedImageAttrs($frontUrl, $gamme->cover_image, 768, true);
         } elseif ($routeName === 'seo.boutique') {
             $bodyContent = $this->buildBoutiqueSeoBody($frontUrl);
+            $firstBoutiqueProduct = Product::query()
+                ->whereNotNull('image')
+                ->orderBy('sort_order')
+                ->orderBy('created_at')
+                ->first(['image']);
+            $lcpImage = $this->optimizedImageAttrs($frontUrl, $firstBoutiqueProduct?->image, 384, true);
         } elseif ($routeName === 'seo.showrooms') {
             $bodyContent = $this->buildShowroomsSeoBody($frontUrl);
         } elseif ($routeName === 'seo.blog_index') {
@@ -400,11 +420,37 @@ class SeoRenderController extends Controller
             $pageJsonLd
         );
 
+        $preloadTag = '';
+        if (is_array($lcpImage) && !empty($lcpImage['src'])) {
+            $preloadAttrs = 'rel="preload" as="image" href="' . e($lcpImage['src']) . '" fetchpriority="high"';
+            if (!empty($lcpImage['srcset'])) {
+                $preloadAttrs .= ' imagesrcset="' . e($lcpImage['srcset']) . '" imagesizes="' . e($lcpImage['sizes']) . '"';
+            }
+            $preloadTag = "\n    <link {$preloadAttrs} />";
+        }
+
+        $criticalCss = <<<'CSS'
+    <style id="critical-seo-css">
+    body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#111827;background:#ffffff;line-height:1.5}
+    #root>header{border-bottom:1px solid #e5e7eb;padding:.75rem 1rem;background:#fff}
+    #root>header nav,#root>main,#root>footer nav{max-width:72rem;margin:0 auto}
+    #root>main{padding:1rem;min-height:60vh}
+    #root>main h1{font-size:1.75rem;line-height:1.2;font-weight:800;margin:.5rem 0 1rem}
+    #root>main h2{font-size:1.25rem;line-height:1.3;font-weight:700;margin:1.25rem 0 .5rem}
+    #root>main img{max-width:100%;height:auto;border-radius:.75rem;display:block;margin:.75rem 0}
+    #root>main table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.95rem}
+    #root>main th,#root>main td{border:1px solid #e5e7eb;padding:.5rem .75rem;text-align:left}
+    #root>main th{background:#f9fafb;font-weight:600}
+    #root>footer{border-top:1px solid #e5e7eb;padding:1rem;margin-top:2rem;font-size:.875rem;color:#4b5563}
+    #root a{color:#0f172a;text-decoration:none}
+    </style>
+CSS;
+
         $headTags = <<<HTML
     <title>{$title}</title>
     <meta name="description" content="{$description}" />
     <meta name="robots" content="{$robots}" />
-    <link rel="canonical" href="{$url}" />
+    <link rel="canonical" href="{$url}" />{$preloadTag}
 
     <meta property="og:title" content="{$title}" />
     <meta property="og:description" content="{$description}" />
@@ -418,11 +464,12 @@ class SeoRenderController extends Controller
     <meta name="twitter:title" content="{$title}" />
     <meta name="twitter:description" content="{$description}" />
     <meta name="twitter:image" content="{$image}" />
+{$criticalCss}
     {$jsonLdScript}
 HTML;
 
         $semanticRootContent = $this->wrapSemanticShell($bodyContent);
-        $html = $this->injectIntoViteShell($shell['html'], $headTags, $semanticRootContent, true);
+        $html = $this->injectIntoViteShell($shell['html'], $headTags, $semanticRootContent);
 
         Cache::put($cacheKey, $html, 600);
 
@@ -491,8 +538,7 @@ HTML;
     private function injectIntoViteShell(
         string $shellHtml,
         string $headTags,
-        string $rootContent,
-        bool $withBootOverlay = false
+        string $rootContent
     ): string
     {
         // Remove any default placeholder tags so there are no duplicate title/robots/canonical/meta tags
@@ -504,16 +550,9 @@ HTML;
 
         $withHead = str_replace('</head>', $headTags . "\n</head>", $cleaned);
 
-        $overlayHtml = $withBootOverlay
-            ? '<div id="boot-overlay" aria-hidden="true" style="position:fixed;inset:0;z-index:2147483647;background:#ffffff;display:flex;align-items:center;justify-content:center;opacity:1;transition:opacity 180ms ease;pointer-events:none;">'
-                . '<img src="/images/logo.png" alt="" width="160" height="60" style="width:160px;height:auto;object-fit:contain;" />'
-                . '</div>'
-                . '<script>setTimeout(function(){var e=document.getElementById(\'boot-overlay\');if(e){e.style.opacity=\'0\';setTimeout(function(){if(e.parentNode){e.parentNode.removeChild(e);}},200);}},8000);</script>'
-            : '';
-
         return preg_replace(
             '/<div\s+id=["\']root["\']\s*><\/div>/i',
-            $overlayHtml . '<div id="root">' . $rootContent . '</div>',
+            '<div id="root">' . $rootContent . '</div>',
             $withHead,
             1
         ) ?? $withHead;
@@ -554,11 +593,8 @@ HTML;
             [$product->image],
             is_array($product->images) ? $product->images : []
         )));
-        foreach ($imagePaths as $imagePath) {
-            $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $imagePath);
-            if ($imageUrl !== null) {
-                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($product->name) . '" loading="lazy" decoding="async" />';
-            }
+        foreach ($imagePaths as $index => $imagePath) {
+            $html .= $this->renderSeoImg($frontUrl, $imagePath, (string) $product->name, 768, $index === 0);
         }
 
         if ($product->sizes->isNotEmpty()) {
@@ -603,7 +639,7 @@ HTML;
         return $html . '</article></main>';
     }
 
-    private function buildCategorySeoBody(Categorie $category): string
+    private function buildCategorySeoBody(Categorie $category, string $frontUrl = ''): string
     {
         $description = $this->homeRichText($category->description);
         $html = '<main><h1>' . e($category->label) . '</h1>';
@@ -618,12 +654,16 @@ HTML;
             ->with('sizes')
             ->orderBy('sort_order')
             ->orderBy('created_at')
-            ->get(['id', 'name', 'slug', 'description']);
+            ->get(['id', 'name', 'slug', 'description', 'image']);
         if ($products->isNotEmpty()) {
             $html .= '<section><h2>Produits</h2><ul>';
-            foreach ($products as $product) {
+            foreach ($products as $index => $product) {
                 $productSlug = Slug::normalizeExisting((string) $product->slug, (string) $product->name);
-                $html .= '<li><a href="/produit/' . e($productSlug) . '">' . e($product->name) . '</a>';
+                $html .= '<li>';
+                if ($index === 0 && $frontUrl !== '' && $product->image) {
+                    $html .= $this->renderSeoImg($frontUrl, $product->image, (string) $product->name, 384, true);
+                }
+                $html .= '<a href="/produit/' . e($productSlug) . '">' . e($product->name) . '</a>';
                 $productDescription = $this->homeRichText($product->description);
                 if ($productDescription !== '') {
                     $html .= '<div>' . $productDescription . '</div>';
@@ -672,7 +712,11 @@ HTML;
             ->where('slug', '!=', '')
             ->orderBy('sort_order')
             ->orderBy('created_at')
-            ->get(['name', 'slug']);
+            ->get(['name', 'slug', 'image']);
+        $firstProduct = $products->first();
+        if ($firstProduct && $firstProduct->image) {
+            $html .= $this->renderSeoImg($frontUrl, $firstProduct->image, (string) $firstProduct->name, 384, true);
+        }
         $html .= '<section><h2>Produits</h2>' . $this->renderProductLinks($products) . '</section>';
 
         return $html . '</main>';
@@ -830,6 +874,91 @@ HTML;
 
         $text = html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    /**
+     * @return array{src: string, srcset: string, sizes: string, width: int, height: int}|null
+     */
+    private function optimizedImageAttrs(string $frontUrl, mixed $path, int $defaultWidth = 768, bool $isLcp = false): ?array
+    {
+        if (!is_string($path) || trim($path) === '') {
+            return null;
+        }
+
+        $trimmed = trim($path);
+        $parsedPath = parse_url($trimmed, PHP_URL_PATH) ?: $trimmed;
+        $relativeStoragePath = null;
+        if (str_starts_with($parsedPath, '/storage/')) {
+            $relativeStoragePath = ltrim(substr($parsedPath, strlen('/storage/')), '/');
+        } elseif (!str_starts_with($parsedPath, '/') && !str_starts_with($trimmed, 'http')) {
+            $relativeStoragePath = ltrim($parsedPath, '/');
+        }
+
+        $allowedDirs = ['blog-posts/', 'hero-slides/', 'gammes/', 'uploads/', 'products/', 'promo/', 'free_gifts/'];
+        $isOptimizable = $relativeStoragePath !== null
+            && collect($allowedDirs)->contains(static fn (string $dir): bool => str_starts_with($relativeStoragePath, $dir));
+
+        $width = $defaultWidth;
+        $height = (int) round($defaultWidth * 0.75);
+
+        if ($relativeStoragePath !== null) {
+            $disk = \Illuminate\Support\Facades\Storage::disk('public');
+            if ($disk->exists($relativeStoragePath)) {
+                $info = @getimagesize($disk->path($relativeStoragePath));
+                if (is_array($info) && ($info[0] ?? 0) > 0 && ($info[1] ?? 0) > 0) {
+                    $width = min($defaultWidth, (int) $info[0]);
+                    $height = max(1, (int) round($info[1] * $width / $info[0]));
+                }
+            }
+        }
+
+        if ($isOptimizable) {
+            $base = rtrim($frontUrl, '/') . '/api/media/' . $relativeStoragePath;
+            $srcsetWidths = $defaultWidth <= 384 ? [192, 384, 768] : [384, 768, 1200];
+            $srcset = implode(', ', array_map(
+                static fn (int $w): string => "{$base}?width={$w} {$w}w",
+                $srcsetWidths
+            ));
+
+            return [
+                'src' => "{$base}?width={$defaultWidth}",
+                'srcset' => $srcset,
+                'sizes' => $isLcp ? '(max-width: 768px) 100vw, 768px' : '(max-width: 768px) 100vw, 384px',
+                'width' => $width,
+                'height' => $height,
+            ];
+        }
+
+        $absolute = $this->absoluteSeoImageUrl($frontUrl, $trimmed);
+        if ($absolute === null) {
+            return null;
+        }
+
+        return [
+            'src' => $absolute,
+            'srcset' => '',
+            'sizes' => '',
+            'width' => $width,
+            'height' => $height,
+        ];
+    }
+
+    private function renderSeoImg(string $frontUrl, mixed $path, string $alt, int $defaultWidth = 768, bool $isLcp = false): string
+    {
+        $attrs = $this->optimizedImageAttrs($frontUrl, $path, $defaultWidth, $isLcp);
+        if ($attrs === null) {
+            return '';
+        }
+
+        $html = '<img src="' . e($attrs['src']) . '" alt="' . e($alt) . '" width="' . $attrs['width'] . '" height="' . $attrs['height'] . '"';
+        if ($attrs['srcset'] !== '') {
+            $html .= ' srcset="' . e($attrs['srcset']) . '" sizes="' . e($attrs['sizes']) . '"';
+        }
+        $html .= $isLcp
+            ? ' fetchpriority="high" decoding="async" />'
+            : ' loading="lazy" decoding="async" />';
+
+        return $html;
     }
 
     private function absoluteSeoImageUrl(string $frontUrl, mixed $path): ?string
@@ -1387,6 +1516,10 @@ HTML;
         $html = '<main>';
         if ($heroSlide) {
             $heroContent = '';
+            $heroImage = $heroSlide->mobile_image_url ?: $heroSlide->image_url;
+            if ($heroImage) {
+                $heroContent .= $this->renderSeoImg($frontUrl, $heroImage, (string) ($heroSlide->title ?: 'Super Siesta'), 768, true);
+            }
             $heroTitle = $this->homeText($heroSlide->title);
             $heroSubtitle = $this->homeText($heroSlide->subtitle);
             if ($heroTitle !== '') {

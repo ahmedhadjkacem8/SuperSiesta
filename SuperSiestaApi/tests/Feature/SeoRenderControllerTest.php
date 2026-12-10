@@ -1282,8 +1282,8 @@ class SeoRenderControllerTest extends TestCase
         $html = $response->getContent();
         $this->assertSame(1, preg_match_all('/<title>/i', $html));
         $this->assertSame(1, preg_match_all('/<link\s+rel=["\']canonical["\']/i', $html));
-        $this->assertStringContainsString('id="boot-overlay" aria-hidden="true"', $html);
-        $this->assertStringContainsString('8000', $html);
+        $this->assertStringNotContainsString('id="boot-overlay"', $html);
+        $this->assertStringContainsString('id="critical-seo-css"', $html);
         $this->assertStringContainsString('<div id="root"><header>', $html);
         $this->assertStringContainsString('<h1>', $html);
         $this->assertStringContainsString('<footer>', $html);
