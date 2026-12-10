@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/hooks/useAuthSecure";
-import { LayoutDashboard, Package, Users, FileText, Receipt, Wallet, LogOut, PenSquare, Image, Newspaper, MapPin, ShoppingCart, SlidersHorizontal, Layers, Truck, Settings, Bell, Info, Mail, Shield, TrendingUp, Activity } from "lucide-react";
+import { LayoutDashboard, Package, Users, UserPlus, Bike, FileText, Receipt, Wallet, LogOut, PenSquare, Image, Newspaper, MapPin, ShoppingCart, SlidersHorizontal, Layers, Truck, Settings, Bell, Info, Mail, Shield, TrendingUp, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/apiClient";
 import { toast } from "sonner";
@@ -25,14 +25,14 @@ const navGroups = [
       { label: "Commandes", path: "/admin/commandes", icon: ShoppingCart },
       { label: "Bons Livraison", path: "/admin/bon-livraison", icon: Truck },
       { label: "Devis", path: "/admin/devis", icon: FileText },
-      { label: "Prospects", path: "/admin/prospects", icon: Users },
+      { label: "Prospects", path: "/admin/prospects", icon: UserPlus },
     ]
   },
   {
     title: "Support & Contacts",
     items: [
       { label: "Clients", path: "/admin/clients", icon: Users },
-      { label: "Livreurs", path: "/admin/livreurs", icon: Users },
+      { label: "Livreurs", path: "/admin/livreurs", icon: Bike },
       { label: "Avis & Messages", path: "/admin/reviews", icon: PenSquare },
       { label: "Newsletter", path: "/admin/newsletter", icon: Mail },
     ]

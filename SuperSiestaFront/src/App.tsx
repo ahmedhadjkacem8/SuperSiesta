@@ -280,6 +280,8 @@ function RouteMetadataUpdater() {
       || metadata.title.replace(/\s*\|\s*Super Siesta$/i, "")
     ).replace(/\s*\|\s*Super Siesta$/i, "").trim();
     setMetaContent('meta[name="description"]', "name", "description", metadata.description);
+    const isPrivateRoute = /^\/(?:commander|connexion|register|mon-compte|admin)(?:\/|$)/i.test(pathname);
+    setMetaContent('meta[name="robots"]', "name", "robots", isPrivateRoute ? "noindex,nofollow" : "index, follow");
     setMetaContent('meta[property="og:title"]', "property", "og:title", metadata.title);
     setMetaContent('meta[property="og:description"]', "property", "og:description", metadata.description);
     setMetaContent('meta[property="og:url"]', "property", "og:url", canonicalUrl.toString());

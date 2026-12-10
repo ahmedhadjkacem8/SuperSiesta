@@ -333,14 +333,24 @@ Route::get('/sitemap.xml', function (Request $request) {
 });
 
 // ── Pages statiques ──
-Route::get('/boutique',  [SeoRenderController::class, 'render'])->name('seo.boutique');
-Route::get('/showrooms', [SeoRenderController::class, 'render'])->name('seo.showrooms');
-Route::get('/a-propos',  [SeoRenderController::class, 'render'])->name('seo.about');
-Route::get('/contact',   [SeoRenderController::class, 'render'])->name('seo.contact');
-Route::get('/blog',      [SeoRenderController::class, 'render'])->name('seo.blog_index');
+Route::get('/boutique',         [SeoRenderController::class, 'render'])->name('seo.boutique');
+Route::get('/showrooms',        [SeoRenderController::class, 'render'])->name('seo.showrooms');
+Route::get('/a-propos',         [SeoRenderController::class, 'render'])->name('seo.about');
+Route::get('/contact',          [SeoRenderController::class, 'render'])->name('seo.contact');
+Route::get('/blog',             [SeoRenderController::class, 'render'])->name('seo.blog_index');
+Route::get('/mentions-legales', [SeoRenderController::class, 'render'])->name('seo.mentions');
 
 // ── Pages dynamiques (avec slug) ──
 Route::get('/produit/{slug}',  [SeoRenderController::class, 'render'])->name('seo.produit');
 Route::get('/boutique/{slug}', [SeoRenderController::class, 'render'])->name('seo.categorie');
 Route::get('/blog/{slug}',     [SeoRenderController::class, 'render'])->name('seo.blog');
 Route::get('/gamme/{slug}',    [SeoRenderController::class, 'render'])->name('seo.gamme');
+
+// ── Pages privées (noindex, nofollow) ──
+Route::get('/commander',  [SeoRenderController::class, 'renderPrivate'])->name('seo.private.commander');
+Route::get('/connexion',  [SeoRenderController::class, 'renderPrivate'])->name('seo.private.connexion');
+Route::get('/register',   [SeoRenderController::class, 'renderPrivate'])->name('seo.private.register');
+Route::get('/mon-compte', [SeoRenderController::class, 'renderPrivate'])->name('seo.private.account');
+Route::get('/admin/{any?}', [SeoRenderController::class, 'renderPrivate'])
+    ->where('any', '.*')
+    ->name('seo.private.admin');

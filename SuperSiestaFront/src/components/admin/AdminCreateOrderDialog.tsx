@@ -1,15 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Trash2, ShoppingCart, User, Package, CheckCircle, UserPlus, Users } from "lucide-react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Search, Plus, Trash2, ShoppingCart, User, Package, CheckCircle, UserPlus, Users, ChevronsUpDown, Check } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/apiClient";
 import { useOptimizedProducts } from "@/hooks/useOptimizedProducts";
-import { formatPrice } from "@/lib/utils";
+import { cn, formatPrice } from "@/lib/utils";
 import type { Product, ProductSize } from "@/hooks/useProducts";
 
 interface AdminCreateOrderDialogProps {
@@ -52,10 +53,22 @@ export function AdminCreateOrderDialog({ open, onOpenChange, onSuccess }: AdminC
   
   // Products logic
   const [productSearch, setProductSearch] = useState("");
-  const { products } = useOptimizedProducts({ per_page: 5 });
+  const [productSelectOpen, setProductSelectOpen] = useState(false);
+  const productSelectRef = useRef<HTMLDivElement>(null);
+  const { products, loading: productsLoading } = useOptimizedProducts({}, { preloadAll: true });
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedSize, setSelectedSize] = useState<ProductSize | null>(null);
   const [quantity, setQuantity] = useState(1);
+
+  const filteredProducts = useMemo(() => {
+    const query = productSearch.trim().toLowerCase();
+    if (!query) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(query) ||
+        (p.categorie && p.categorie.toLowerCase().includes(query))
+    );
+  }, [products, productSearch]);
 
   // Clients logic
   const [clients, setClients] = useState<Client[]>([]);
@@ -65,8 +78,34 @@ export function AdminCreateOrderDialog({ open, onOpenChange, onSuccess }: AdminC
   useEffect(() => {
     if (open) {
       loadClients();
+    } else {
+      setProductSelectOpen(false);
+      setProductSearch("");
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!productSelectOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (productSelectRef.current && !productSelectRef.current.contains(event.target as Node)) {
+        setProductSelectOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProductSelectOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [productSelectOpen]);
 
   const loadClients = async () => {
     try {
@@ -81,6 +120,7 @@ export function AdminCreateOrderDialog({ open, onOpenChange, onSuccess }: AdminC
     setSelectedProduct(product);
     setSelectedSize(product.sizes.length > 0 ? product.sizes[0] : null);
     setProductSearch("");
+    setProductSelectOpen(false);
   };
 
   const handleClientSelect = (client: Client) => {
@@ -292,28 +332,68 @@ export function AdminCreateOrderDialog({ open, onOpenChange, onSuccess }: AdminC
                 </h3>
                 
                 <div className="space-y-4">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Rechercher un produit..."
-                      value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
-                      className="pl-9 h-9 text-sm"
-                    />
-                    {productSearch && (
-                      <div className="absolute z-10 w-full mt-1 bg-background border border-border rounded-md shadow-xl max-h-48 overflow-y-auto">
-                        {products
-                          .filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()))
-                          .map(p => (
-                            <div
-                              key={p.id}
-                              className="p-3 hover:bg-accent cursor-pointer text-sm border-b last:border-0 transition-colors"
-                              onClick={() => handleProductSelect(p)}
-                            >
-                              <p className="font-bold">{p.name}</p>
-                              <p className="text-[10px] text-muted-foreground font-bold uppercase">{p.categorie}</p>
-                            </div>
-                          ))}
+                  <div className="relative" ref={productSelectRef}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={productSelectOpen}
+                      className="w-full justify-between h-9 px-3 text-sm font-normal bg-background"
+                      onClick={() => setProductSelectOpen((prev) => !prev)}
+                    >
+                      <span className={cn("truncate", !selectedProduct && "text-muted-foreground")}>
+                        {selectedProduct
+                          ? selectedProduct.name
+                          : productsLoading
+                            ? "Chargement des produits..."
+                            : "Sélectionner un produit..."}
+                      </span>
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+
+                    {productSelectOpen && (
+                      <div className="absolute z-50 w-full mt-1 rounded-md border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden">
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder="Rechercher un produit..."
+                            value={productSearch}
+                            onValueChange={setProductSearch}
+                            autoFocus
+                          />
+                          <CommandList className="max-h-56 overflow-y-auto">
+                            {productsLoading ? (
+                              <div className="py-6 text-center text-xs text-muted-foreground">
+                                Chargement des produits...
+                              </div>
+                            ) : filteredProducts.length === 0 ? (
+                              <CommandEmpty>Aucun produit trouvé</CommandEmpty>
+                            ) : (
+                              <CommandGroup>
+                                {filteredProducts.map((p) => (
+                                  <CommandItem
+                                    key={p.id}
+                                    value={p.id}
+                                    onSelect={() => handleProductSelect(p)}
+                                    className="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="font-bold text-sm truncate">{p.name}</p>
+                                      <p className="text-[10px] text-muted-foreground font-bold uppercase truncate">
+                                        {p.categorie}
+                                      </p>
+                                    </div>
+                                    <Check
+                                      className={cn(
+                                        "h-4 w-4 shrink-0 text-primary",
+                                        selectedProduct?.id === p.id ? "opacity-100" : "opacity-0"
+                                      )}
+                                    />
+                                  </CommandItem>
+                                ))}
+                              </CommandGroup>
+                            )}
+                          </CommandList>
+                        </Command>
                       </div>
                     )}
                   </div>

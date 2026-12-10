@@ -14,6 +14,7 @@ use App\Models\Showroom;
 use App\Models\Setting;
 use App\Services\ShowroomStructuredData;
 use App\Services\HomeSeoContent;
+use App\Services\SeoRenderCache;
 use App\Services\SeoRouteEntityResolver;
 use App\Services\SlugRedirectService;
 use App\Support\Slug;
@@ -39,6 +40,15 @@ class SeoRenderController extends Controller
             && count($request->query->all()) === 1;
         if ($canonicalPath !== null && $canonicalPath !== $request->getRequestUri()) {
             return redirect()->to($canonicalPath, 301);
+        }
+
+        $shell = $this->resolveViteShell();
+        $cacheKey = 'seo_render:html:v' . SeoRenderCache::version() . ':' . sha1(
+            $request->getRequestUri() . '|' . $shell['fingerprint']
+        );
+        if (Cache::has($cacheKey)) {
+            $cachedHtml = (string) Cache::get($cacheKey);
+            return response($cachedHtml, 200)->header('Content-Type', 'text/html; charset=UTF-8');
         }
 
         // Reconstitue l'identifiant selon le type de route appelée
@@ -390,13 +400,7 @@ class SeoRenderController extends Controller
             $pageJsonLd
         );
 
-        $html = <<<HTML
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="facebook-domain-verification" content="jfk6m2ea23p1idt9zny0pqmps6a5wg" />
+        $headTags = <<<HTML
     <title>{$title}</title>
     <meta name="description" content="{$description}" />
     <meta name="robots" content="{$robots}" />
@@ -415,12 +419,115 @@ class SeoRenderController extends Controller
     <meta name="twitter:description" content="{$description}" />
     <meta name="twitter:image" content="{$image}" />
     {$jsonLdScript}
+HTML;
+
+        $semanticRootContent = $this->wrapSemanticShell($bodyContent);
+        $html = $this->injectIntoViteShell($shell['html'], $headTags, $semanticRootContent);
+
+        Cache::put($cacheKey, $html, 600);
+
+        return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    public function renderPrivate(Request $request)
+    {
+        $shell = $this->resolveViteShell();
+        $headTags = <<<HTML
+    <title>Super Siesta</title>
+    <meta name="robots" content="noindex,nofollow" />
+HTML;
+        $html = $this->injectIntoViteShell($shell['html'], $headTags, '');
+
+        return response($html, 200)
+            ->header('Content-Type', 'text/html; charset=UTF-8')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    /**
+     * @return array{html: string, fingerprint: string}
+     */
+    private function resolveViteShell(): array
+    {
+        $candidates = array_values(array_filter([
+            config('seo.vite_index_path'),
+            env('SEO_VITE_INDEX_PATH'),
+            storage_path('app/front-shell/index.html'),
+            base_path('../SuperSiestaFront/dist/index.html'),
+        ]));
+
+        foreach ($candidates as $path) {
+            if (is_string($path) && is_file($path) && is_readable($path)) {
+                $content = file_get_contents($path);
+                if (is_string($content) && str_contains($content, '</head>') && str_contains($content, 'id="root"')) {
+                    return [
+                        'html' => $content,
+                        'fingerprint' => (string) (@filemtime($path) ?: sha1($content)),
+                    ];
+                }
+            }
+        }
+
+        $fallback = <<<'HTML'
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="facebook-domain-verification" content="jfk6m2ea23p1idt9zny0pqmps6a5wg" />
+    <title>Super Siesta</title>
 </head>
-<body>{$bodyContent}</body>
+<body>
+    <div id="root"></div>
+</body>
 </html>
 HTML;
 
-        return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+        return [
+            'html' => $fallback,
+            'fingerprint' => 'fallback',
+        ];
+    }
+
+    private function injectIntoViteShell(string $shellHtml, string $headTags, string $rootContent): string
+    {
+        // Remove any default placeholder tags so there are no duplicate title/robots/canonical/meta tags
+        $cleaned = preg_replace(
+            '/<title>.*?<\/title>|<meta\s+name=["\'](?:description|robots)["\'][^>]*\/?>|<link\s+rel=["\']canonical["\'][^>]*\/?>|<meta\s+property=["\'](?:og:(?:title|description|url|type|image|site_name|locale))["\'][^>]*\/?>|<meta\s+name=["\']twitter:[^"\']+["\'][^>]*\/?>/is',
+            '',
+            $shellHtml
+        ) ?? $shellHtml;
+
+        $withHead = str_replace('</head>', $headTags . "\n</head>", $cleaned);
+
+        return preg_replace(
+            '/<div\s+id=["\']root["\']\s*><\/div>/i',
+            '<div id="root">' . $rootContent . '</div>',
+            $withHead,
+            1
+        ) ?? $withHead;
+    }
+
+    private function wrapSemanticShell(string $bodyContent): string
+    {
+        $nav = '<header><nav aria-label="Navigation principale">'
+            . '<a href="/">Super Siesta</a> · '
+            . '<a href="/boutique">Boutique</a> · '
+            . '<a href="/showrooms">Showrooms</a> · '
+            . '<a href="/blog">Blog</a> · '
+            . '<a href="/a-propos">À propos</a> · '
+            . '<a href="/contact">Contact</a>'
+            . '</nav></header>';
+
+        $footer = '<footer><nav aria-label="Pied de page">'
+            . '<a href="/boutique">Boutique</a> · '
+            . '<a href="/showrooms">Nos Showrooms</a> · '
+            . '<a href="/blog">Conseils &amp; Blog</a> · '
+            . '<a href="/a-propos">À propos</a> · '
+            . '<a href="/contact">Contact</a> · '
+            . '<a href="/mentions-legales">Mentions légales</a>'
+            . '</nav></footer>';
+
+        return $nav . $bodyContent . $footer;
     }
 
     private function buildProductSeoBody(Product $product, string $frontUrl): string
@@ -443,12 +550,12 @@ HTML;
         }
 
         if ($product->sizes->isNotEmpty()) {
-            $html .= '<section><h2>Dimensions et prix</h2><ul>';
+            $html .= '<section><h2>Dimensions et prix</h2><table><thead><tr><th>Dimension</th><th>Prix</th></tr></thead><tbody>';
             foreach ($product->sizes as $size) {
                 $price = number_format((float) $size->price, 3, ',', ' ');
-                $html .= '<li>' . e($size->label) . ' : ' . $price . ' DT</li>';
+                $html .= '<tr><td>' . e($size->label) . '</td><td>' . $price . ' DT</td></tr>';
             }
-            $html .= '</ul></section>';
+            $html .= '</tbody></table></section>';
         }
 
         return $html . '</main>';
@@ -1765,7 +1872,10 @@ HTML;
             'itemListElement' => $items,
         ];
 
-        $json = json_encode($itemList, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(
+            $itemList,
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+        );
 
         return "<script type=\"application/ld+json\">{$json}</script>";
     }

@@ -104,9 +104,9 @@ export default function AdminCommandes() {
 
   return (
     <AdminLayout>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <h1 className="text-2xl font-bold">Commandes</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Button
             variant="outline"
             size="sm"
@@ -118,8 +118,9 @@ export default function AdminCommandes() {
             Rafraîchir
           </Button>
           <Button
+            size="sm"
             onClick={() => setCreateDialogOpen(true)}
-            className="gap-2 bg-primary hover:bg-primary/90"
+            className="gap-2 bg-primary hover:bg-primary/90 sm:h-10 sm:px-4"
           >
             <Plus className="w-4 h-4" />
             Créer une commande

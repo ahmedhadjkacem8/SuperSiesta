@@ -1276,6 +1276,27 @@ class SeoRenderControllerTest extends TestCase
         $this->assertStringNotContainsString('schema.org/1', $content);
     }
 
+    public function test_public_route_injects_vite_shell_and_private_routes_are_noindex(): void
+    {
+        $response = $this->get('/mentions-legales')->assertOk();
+        $html = $response->getContent();
+        $this->assertSame(1, preg_match_all('/<title>/i', $html));
+        $this->assertSame(1, preg_match_all('/<link\s+rel=["\']canonical["\']/i', $html));
+        $this->assertStringContainsString('<div id="root"><header>', $html);
+        $this->assertStringContainsString('<h1>', $html);
+        $this->assertStringContainsString('<footer>', $html);
+
+        if (is_file(base_path('../SuperSiestaFront/dist/index.html'))) {
+            $this->assertStringContainsString('type="module"', $html);
+        }
+
+        foreach (['/commander', '/connexion', '/register', '/mon-compte', '/admin', '/admin/produits'] as $privatePath) {
+            $privateResponse = $this->get($privatePath)->assertOk();
+            $privateResponse->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+            $this->assertStringContainsString('<meta name="robots" content="noindex,nofollow" />', $privateResponse->getContent());
+        }
+    }
+
     private function assertSeoMetadataLengths(string $html): void
     {
         preg_match('/<title>(.*?)<\/title>/s', $html, $titleMatch);

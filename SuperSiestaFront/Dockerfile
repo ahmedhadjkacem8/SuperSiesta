@@ -48,4 +48,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 EXPOSE 80
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["sh", "-c", "mkdir -p /shared-front && cp /usr/share/nginx/html/index.html /shared-front/index.html && exec nginx -g 'daemon off;'"]

@@ -33,6 +33,7 @@ class HomeSeoContent
     public static function invalidateCache(): void
     {
         Cache::forever(self::CACHE_INVALIDATION_KEY, (string) Str::uuid());
+        SeoRenderCache::bump();
     }
 
     public static function cacheKey(): string
