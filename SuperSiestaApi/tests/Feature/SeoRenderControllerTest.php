@@ -1062,6 +1062,44 @@ class SeoRenderControllerTest extends TestCase
         );
     }
 
+    public function test_gamme_venise_and_venise_plus_routes_resolve_independently(): void
+    {
+        $veniseId = (string) Str::uuid();
+        $venisePlusId = (string) Str::uuid();
+        DB::table('gammes')->insert([
+            [
+                'id' => $veniseId,
+                'name' => 'Venise',
+                'slug' => 'venise',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id' => $venisePlusId,
+                'name' => 'Venise+',
+                'slug' => 'venise-plus',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $this->get('/gamme/venise')->assertOk();
+        $this->get('/gamme/venise-plus')->assertOk();
+        $this->get('/gamme/VENISE')
+            ->assertStatus(301)
+            ->assertRedirect('/gamme/venise');
+
+        $this->getJson('/api/slug-redirects/resolve?path=' . urlencode('/gamme/venise'))
+            ->assertOk()
+            ->assertJsonPath('path', '/gamme/venise');
+        $this->getJson('/api/slug-redirects/resolve?path=' . urlencode('/gamme/venise-plus'))
+            ->assertOk()
+            ->assertJsonPath('path', '/gamme/venise-plus');
+
+        $this->assertSame($veniseId, (new \App\Models\Gamme())->resolveRouteBinding('VENISE')?->id);
+        $this->assertSame($venisePlusId, (new \App\Models\Gamme())->resolveRouteBinding('venise-plus')?->id);
+    }
+
     public function test_published_blog_post_renders_complete_content_and_fallback_metadata(): void
     {
         $publishedAt = now()->subDay();

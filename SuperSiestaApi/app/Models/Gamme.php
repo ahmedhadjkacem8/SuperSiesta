@@ -35,21 +35,22 @@ class Gamme extends Model
 
     public function resolveRouteBinding($value, $field = null)
     {
-        $gamme = $this->where('id', $value)
-            ->orWhere('slug', $value)
+        $requestedValue = (string) $value;
+        $gamme = $this->where('id', $requestedValue)
+            ->orWhereRaw('LOWER(slug) = ?', [mb_strtolower($requestedValue, 'UTF-8')])
             ->first();
 
         if ($gamme) {
             return $gamme;
         }
 
-        $normalizedSlug = Slug::make((string) $value);
-        $gamme = self::query()->get()->first(
+        $normalizedSlug = Slug::make($requestedValue);
+        $matches = self::query()->get()->filter(
             static fn (Gamme $candidate): bool =>
                 Slug::normalizeExisting((string) $candidate->slug, (string) $candidate->name) === $normalizedSlug
         );
 
-        return $gamme ?? abort(404);
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     protected static function booted(): void
