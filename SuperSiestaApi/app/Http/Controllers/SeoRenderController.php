@@ -422,7 +422,7 @@ class SeoRenderController extends Controller
 HTML;
 
         $semanticRootContent = $this->wrapSemanticShell($bodyContent);
-        $html = $this->injectIntoViteShell($shell['html'], $headTags, $semanticRootContent);
+        $html = $this->injectIntoViteShell($shell['html'], $headTags, $semanticRootContent, true);
 
         Cache::put($cacheKey, $html, 600);
 
@@ -488,7 +488,12 @@ HTML;
         ];
     }
 
-    private function injectIntoViteShell(string $shellHtml, string $headTags, string $rootContent): string
+    private function injectIntoViteShell(
+        string $shellHtml,
+        string $headTags,
+        string $rootContent,
+        bool $withBootOverlay = false
+    ): string
     {
         // Remove any default placeholder tags so there are no duplicate title/robots/canonical/meta tags
         $cleaned = preg_replace(
@@ -499,9 +504,16 @@ HTML;
 
         $withHead = str_replace('</head>', $headTags . "\n</head>", $cleaned);
 
+        $overlayHtml = $withBootOverlay
+            ? '<div id="boot-overlay" aria-hidden="true" style="position:fixed;inset:0;z-index:2147483647;background:#ffffff;display:flex;align-items:center;justify-content:center;opacity:1;transition:opacity 180ms ease;pointer-events:none;">'
+                . '<img src="/images/logo.png" alt="" width="160" height="60" style="width:160px;height:auto;object-fit:contain;" />'
+                . '</div>'
+                . '<script>setTimeout(function(){var e=document.getElementById(\'boot-overlay\');if(e){e.style.opacity=\'0\';setTimeout(function(){if(e.parentNode){e.parentNode.removeChild(e);}},200);}},8000);</script>'
+            : '';
+
         return preg_replace(
             '/<div\s+id=["\']root["\']\s*><\/div>/i',
-            '<div id="root">' . $rootContent . '</div>',
+            $overlayHtml . '<div id="root">' . $rootContent . '</div>',
             $withHead,
             1
         ) ?? $withHead;
