@@ -32,4 +32,23 @@ describe("useOptimizedProducts", () => {
     });
     expect(result.current.products[0].sizes[0].originalPrice).toBe(650);
   });
+
+  it("reports the initial request as loading until the response resolves", async () => {
+    let resolveRequest!: (value: unknown) => void;
+    const request = new Promise<unknown>((resolve) => {
+      resolveRequest = resolve;
+    });
+    vi.spyOn(api, "get").mockReturnValue(request as never);
+
+    const { result } = renderHook(() => useOptimizedProducts());
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      resolveRequest([]);
+    });
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+  });
 });

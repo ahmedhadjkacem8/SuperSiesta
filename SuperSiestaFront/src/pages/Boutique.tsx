@@ -4,7 +4,8 @@ import { useOptimizedProducts, type ProductFilters } from "@/hooks/useOptimizedP
 import { useGammes } from "@/hooks/useGammes";
 import ProductCard from "@/components/ProductCard";
 import LoadMore from "@/components/LoadMore";
-import { SlidersHorizontal, Loader2, ChevronDown, Check, X } from "lucide-react";
+import BoutiqueSkeleton from "@/pages/BoutiqueSkeleton";
+import { SlidersHorizontal, ChevronDown, Check, X } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { api } from "@/lib/apiClient";
 import { trackSearch } from "@/services/metaPixel";
@@ -313,12 +314,8 @@ export default function Boutique() {
     handleFilterChange();
   }, [categories, fermetes, gammes, dimensions]);
 
-  if (loading && products.length === 0) {
-    return (
-      <main className="max-w-7xl mx-auto px-4 py-20 flex justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </main>
-    );
+  if ((loading && products.length === 0) || (products.length > 0 && deferredProducts.length === 0)) {
+    return <BoutiqueSkeleton />;
   }
 
   return (
@@ -575,10 +572,11 @@ export default function Boutique() {
           ) : (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-6">
-                {deferredProducts.map((p) => (
+                {deferredProducts.map((p, index) => (
                   <ProductCard
                   key={p.id}
                   product={p}
+                  priority={index === 0}
                   selectedDimension={dimensions[0]}
                   selectedCategorie={categories[0]}
                   selectedGamme={gammes[0]}

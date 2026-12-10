@@ -1,25 +1,46 @@
-import { lazy, Suspense, useMemo, type ComponentType } from "react";
-import { HelpCircle, type LucideProps } from "lucide-react";
+import type { ComponentType } from "react";
+import {
+  BedDouble,
+  Check,
+  Clock,
+  CreditCard,
+  Globe,
+  HelpCircle,
+  Instagram,
+  Linkedin,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Music,
+  Phone,
+  Pin,
+  Shield,
+  ShieldCheck,
+  Star,
+  Truck,
+  Youtube,
+  type LucideProps,
+} from "lucide-react";
 
-const iconLoaders: Record<string, () => Promise<{ default: ComponentType<LucideProps> }>> = {
-  "bed-double": () => import("lucide-react/dist/esm/icons/bed-double.js"),
-  "check": () => import("lucide-react/dist/esm/icons/check.js"),
-  "clock": () => import("lucide-react/dist/esm/icons/clock.js"),
-  "credit-card": () => import("lucide-react/dist/esm/icons/credit-card.js"),
-  "globe": () => import("lucide-react/dist/esm/icons/globe.js"),
-  "instagram": () => import("lucide-react/dist/esm/icons/instagram.js"),
-  "linkedin": () => import("lucide-react/dist/esm/icons/linkedin.js"),
-  "mail": () => import("lucide-react/dist/esm/icons/mail.js"),
-  "map-pin": () => import("lucide-react/dist/esm/icons/map-pin.js"),
-  "message-circle": () => import("lucide-react/dist/esm/icons/message-circle.js"),
-  "music": () => import("lucide-react/dist/esm/icons/music.js"),
-  "phone": () => import("lucide-react/dist/esm/icons/phone.js"),
-  "pin": () => import("lucide-react/dist/esm/icons/pin.js"),
-  "shield": () => import("lucide-react/dist/esm/icons/shield.js"),
-  "shield-check": () => import("lucide-react/dist/esm/icons/shield-check.js"),
-  "star": () => import("lucide-react/dist/esm/icons/star.js"),
-  "truck": () => import("lucide-react/dist/esm/icons/truck.js"),
-  "youtube": () => import("lucide-react/dist/esm/icons/youtube.js"),
+const icons: Record<string, ComponentType<LucideProps>> = {
+  "bed-double": BedDouble,
+  check: Check,
+  clock: Clock,
+  "credit-card": CreditCard,
+  globe: Globe,
+  instagram: Instagram,
+  linkedin: Linkedin,
+  mail: Mail,
+  "map-pin": MapPin,
+  "message-circle": MessageCircle,
+  music: Music,
+  phone: Phone,
+  pin: Pin,
+  shield: Shield,
+  "shield-check": ShieldCheck,
+  star: Star,
+  truck: Truck,
+  youtube: Youtube,
 };
 
 interface BrandIconProps extends LucideProps {
@@ -34,10 +55,7 @@ const BrandIcon = ({ name, label, ...props }: BrandIconProps) => {
   const iconKey = name
     .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
     .toLowerCase();
-  const IconComponent = useMemo(() => {
-    const loadIcon = iconLoaders[iconKey];
-    return loadIcon ? lazy(loadIcon) : null;
-  }, [iconKey]);
+  const IconComponent = icons[iconKey];
 
   // Modern X (Twitter) icon
   if (identifier.includes('twitter') || identifier === 'x') {
@@ -85,11 +103,8 @@ const BrandIcon = ({ name, label, ...props }: BrandIconProps) => {
   }
 
   if (!IconComponent) return <HelpCircle {...props} />;
-  return (
-    <Suspense fallback={<HelpCircle {...props} />}>
-      <IconComponent {...props} />
-    </Suspense>
-  );
+
+  return <IconComponent {...props} />;
 };
 
 export default BrandIcon;

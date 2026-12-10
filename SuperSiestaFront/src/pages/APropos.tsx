@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
-import { Shield, Award, Users, Factory, Heart, Star, Layout, Loader2 } from "lucide-react";
-import * as LucideIcons from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { HelpCircle, Loader2 } from "lucide-react";
+import dynamicIconImports from "lucide-react/dynamicIconImports";
 import { api } from "@/lib/apiClient";
 import { motion } from "framer-motion";
-import { getImageUrl } from "@/utils/imageUtils";
-import ImageWithEmptyState from "@/components/ImageWithEmptyState";
+import ResponsiveImage from "@/components/ResponsiveImage";
 
 interface AboutSection {
   id: number;
@@ -17,10 +16,25 @@ interface AboutSection {
   sort_order: number;
 }
 
-const IconLoader = ({ name, className }: { name: string, className?: string }) => {
-  const Icon = (LucideIcons as any)[name] || LucideIcons.HelpCircle;
-  return <Icon className={className} />;
-};
+function isLucideIconName(name: string): name is keyof typeof dynamicIconImports {
+  return Object.prototype.hasOwnProperty.call(dynamicIconImports, name);
+}
+
+function IconLoader({ name, className }: { name: string; className?: string }) {
+  const iconKey = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+  const Icon = useMemo(
+    () => isLucideIconName(iconKey) ? lazy(dynamicIconImports[iconKey]) : null,
+    [iconKey],
+  );
+
+  if (!Icon) return <HelpCircle className={className} />;
+
+  return (
+    <Suspense fallback={<HelpCircle className={className} />}>
+      <Icon className={className} />
+    </Suspense>
+  );
+}
 
 import { useAboutSections } from "@/hooks/useAboutSections";
 
@@ -80,10 +94,17 @@ export default function APropos() {
                         className="relative"
                       >
                         <div className="absolute -inset-4 bg-primary/10 rounded-[3rem] blur-2xl" />
-                        <img 
-                          src={getImageUrl(section.image_url)} 
+                        <ResponsiveImage
+                          imagePath={section.image_url}
+                          width={1200}
+                          widths={[384, 768, 1200]}
+                          sizes="(max-width: 1024px) 100vw, 50vw"
                           alt={section.title || ""} 
                           className="relative w-full aspect-square object-cover rounded-[3rem] shadow-2xl border-4 border-white"
+                          intrinsicWidth={1200}
+                          intrinsicHeight={1200}
+                          loading="eager"
+                          fetchPriority="high"
                         />
                       </motion.div>
                     )}
@@ -118,7 +139,16 @@ export default function APropos() {
                 >
                   <div className="absolute -inset-4 bg-primary/5 rounded-[3rem] blur-2xl rotate-3" />
                   <div className="relative bg-muted rounded-[3rem] overflow-hidden aspect-square shadow-2xl border-8 border-white">
-                    <ImageWithEmptyState src={section.image_url ? getImageUrl(section.image_url) : null} alt={section.title || ""} className="w-full h-full object-cover" />
+                    <ResponsiveImage
+                      imagePath={section.image_url}
+                      width={800}
+                      widths={[384, 768, 1200]}
+                      sizes="(max-width: 768px) 100vw, 50vw"
+                      alt={section.title || ""}
+                      className="w-full h-full object-cover"
+                      intrinsicWidth={800}
+                      intrinsicHeight={800}
+                    />
                   </div>
                 </motion.div>
               </div>

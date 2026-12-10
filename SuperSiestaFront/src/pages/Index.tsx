@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Star, Clock,
@@ -11,7 +11,6 @@ import { useProducts, useCategories, Product } from "@/hooks/useProducts";
 import ProductCard from "@/components/ProductCard";
 import OrderModal, { OrderSizeGroup } from "@/components/OrderModal";
 import HeroSlider from "@/components/HeroSlider";
-import ThreeDShowcase from "@/components/ThreeDShowcase";
 import { api } from "@/lib/apiClient";
 
 import { useHeroSlides } from "@/hooks/useHeroSlides";
@@ -44,6 +43,48 @@ interface BlogPreview {
   image_url: string | null;
   category: string;
   published_at: string | null;
+}
+
+const ThreeDShowcase = lazy(() => import("@/components/ThreeDShowcase"));
+
+function LazyThreeDShowcase({
+  features,
+}: {
+  features: Array<{ icon: string; title: string; sub: string }>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shouldLoad, setShouldLoad] = useState(false);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setShouldLoad(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldLoad(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px" }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} className="min-h-[640px] md:min-h-[620px]">
+      {shouldLoad && (
+        <Suspense fallback={<div className="min-h-[640px] md:min-h-[620px]" aria-hidden="true" />}>
+          <ThreeDShowcase features={features} />
+        </Suspense>
+      )}
+    </div>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1015,7 +1056,7 @@ return (
 
 
       {/* 3D SHOWCASE */}
-      <ThreeDShowcase features={trustBadges} />
+      <LazyThreeDShowcase features={trustBadges} />
 
       {/* COLLECTIONS */}
       <motion.section

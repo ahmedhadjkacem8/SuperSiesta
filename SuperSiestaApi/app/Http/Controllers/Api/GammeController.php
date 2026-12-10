@@ -116,8 +116,8 @@ class GammeController extends BaseController
             && (string) $request->input('slug') !== (string) $gamme->slug
         ) {
             $slugRules[] = 'max:60';
+            $slugRules[] = Slug::validationRule();
         }
-        $slugRules[] = Slug::validationRule();
         $slugRules[] = 'unique:gammes,slug,' . $gamme->id;
 
         $validated = $request->validate([

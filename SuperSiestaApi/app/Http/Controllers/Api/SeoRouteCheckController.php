@@ -26,12 +26,20 @@ class SeoRouteCheckController extends Controller
                 return response('', 204);
             }
 
-            if (
-                !is_string($query['categorie'])
-                || trim($query['categorie']) === ''
-                || $slugRedirects->canonicalPathFor($originalUri) === null
-            ) {
+            if (!is_string($query['categorie'])) {
                 return response('', 403);
+            }
+
+            $categories = array_map('trim', explode(',', $query['categorie']));
+            if (in_array('', $categories, true)) {
+                return response('', 403);
+            }
+
+            foreach ($categories as $category) {
+                $categoryUri = '/boutique?categorie=' . rawurlencode($category);
+                if ($slugRedirects->canonicalPathFor($categoryUri) === null) {
+                    return response('', 403);
+                }
             }
 
             return response('', 204);

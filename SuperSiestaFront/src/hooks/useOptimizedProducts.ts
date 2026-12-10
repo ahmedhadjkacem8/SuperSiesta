@@ -43,7 +43,7 @@ export const useOptimizedProducts = (initialFilters?: ProductFilters, options?: 
   const [products, setProducts] = useState<Product[]>([])
   // Cache of fetched products used for client-side filtering
   const [cachedProducts, setCachedProducts] = useState<Product[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [pagination, setPagination] = useState<PaginationMeta | null>(null)
   const [currentFilters, setCurrentFilters] = useState<ProductFilters>({ per_page: 15, ...(initialFilters || {}) })

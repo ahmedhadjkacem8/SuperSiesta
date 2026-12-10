@@ -260,6 +260,26 @@ class SeoRenderControllerTest extends TestCase
         }
     }
 
+    public function test_legacy_article_slug_with_spaces_and_accents_redirects_once_to_normalized_slug(): void
+    {
+        DB::table('blog_posts')->insert([
+            'id' => 'c416d49b-1e1e-4e98-8e9e-6f8000000014',
+            'title' => 'Relax matelas en Tunisie',
+            'slug' => 'relax matelas en Tunisie',
+            'published' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->get('/blog/relax%20matelas%20en%20Tunisie')
+            ->assertStatus(301)
+            ->assertRedirect('/blog/relax-matelas-en-tunisie');
+        $this->get('/blog/relax-matelas-en-tunisie')->assertOk();
+        $this->followingRedirects()
+            ->get('/blog/relax%20matelas%20en%20Tunisie')
+            ->assertOk();
+    }
+
     public function test_slug_redirects_are_flattened_to_the_final_slug(): void
     {
         $productId = 'c416d49b-1e1e-4e98-8e9e-6f8000000002';

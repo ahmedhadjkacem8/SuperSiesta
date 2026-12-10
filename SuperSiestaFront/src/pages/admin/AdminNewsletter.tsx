@@ -7,7 +7,6 @@ import { Trash2, Search, FileDown, Mail, Loader2, RefreshCw, ChevronLeft, Chevro
 import { toast } from "sonner";
 import { confirmDelete } from "@/lib/swal";
 import { useNewsletters } from "@/hooks/useNewsletters";
-import * as XLSX from "xlsx-js-style";
 
 export default function AdminNewsletter() {
   const { newsletters, isLoading, deleteEmail, refresh } = useNewsletters({ fetchList: true });
@@ -24,9 +23,18 @@ export default function AdminNewsletter() {
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (newsletters.length === 0) {
       toast.error("Aucun email à exporter");
+      return;
+    }
+
+    let XLSX: typeof import("xlsx-js-style");
+    try {
+      XLSX = await import("xlsx-js-style");
+    } catch (error) {
+      console.error("Newsletter Excel library failed to load.", error);
+      toast.error("Impossible de charger l'export Excel.");
       return;
     }
 

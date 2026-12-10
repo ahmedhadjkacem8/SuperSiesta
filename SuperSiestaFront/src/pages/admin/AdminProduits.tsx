@@ -125,7 +125,10 @@ export default function AdminProduits() {
 
     const formData = new FormData();
     formData.append("name", form.name);
-    if (form.slug.trim()) formData.append("slug", form.slug.trim());
+    const trimmedSlug = form.slug.trim();
+    if (trimmedSlug && (!editing || trimmedSlug !== editing.slug)) {
+      formData.append("slug", trimmedSlug);
+    }
     if (!form.categorie) { toast.error("Catégorie requise"); return; }
     formData.append("categorie", form.categorie);
     if (!form.fermete) { toast.error("Fermeté requise"); return; }

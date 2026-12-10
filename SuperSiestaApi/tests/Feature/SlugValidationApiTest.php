@@ -300,6 +300,33 @@ class SlugValidationApiTest extends TestCase
         ]);
     }
 
+    public function test_product_can_be_updated_without_revalidating_an_unchanged_legacy_slug(): void
+    {
+        $legacySlug = 'Legacy_Product Matelas';
+        $productId = (string) Str::uuid();
+        DB::table('products')->insert([
+            'id' => $productId,
+            'name' => 'Legacy product',
+            'slug' => $legacySlug,
+            'categorie' => 'Literie',
+            'fermete' => 'Medium',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->putJson("/api/products/{$productId}", [
+            'name' => 'Legacy product',
+            'slug' => $legacySlug,
+            'description' => 'Updated description',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('products', [
+            'id' => $productId,
+            'slug' => $legacySlug,
+            'description' => 'Updated description',
+        ]);
+    }
+
     public function test_category_slug_is_generated_and_collision_gets_a_suffix_on_create_and_update(): void
     {
         $this->postJson('/api/categories', ['label' => 'Living Room'])

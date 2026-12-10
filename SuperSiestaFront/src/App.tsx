@@ -10,9 +10,10 @@ import { AdminNotificationProvider } from "@/context/AdminNotificationContext";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CartDrawer from "@/components/CartDrawer";
-import Index from "./pages/Index";
 import ProtectedRoute from "@/components/admin/ProtectedRoute";
+import BoutiqueSkeleton from "./pages/BoutiqueSkeleton";
 import React, { lazy, Suspense } from "react";
+import Index from "./pages/Index";
 
 const Boutique = lazy(() => import("./pages/Boutique"));
 const ProduitDetail = lazy(() => import("./pages/ProduitDetail"));
@@ -130,6 +131,7 @@ function PageViewTracker() {
 
 function PublicLayout({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
+  const isBoutiqueRoute = loc.pathname === "/boutique" || loc.pathname.startsWith("/boutique/");
   React.useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       if (loc.hash) {
@@ -147,7 +149,9 @@ function PublicLayout({ children }: { children: React.ReactNode }) {
     <>
       <Navbar />
       <CartDrawer />
-      {children}
+      <Suspense fallback={isBoutiqueRoute ? <BoutiqueSkeleton /> : <main className="max-w-7xl mx-auto min-h-[75vh] px-4 py-6 sm:py-10" aria-busy="true" />}>
+        {children}
+      </Suspense>
       <Footer />
     </>
   );

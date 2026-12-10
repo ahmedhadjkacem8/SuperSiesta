@@ -92,14 +92,25 @@ class SeoRouteCheckControllerTest extends TestCase
     public function test_it_validates_boutique_category_filters_for_visitors(): void
     {
         DB::table('categories')->insert([
-            'id' => 'category-1',
-            'label' => 'Matelas',
-            'slug' => 'matelas',
+            [
+                'id' => 'category-1',
+                'label' => 'Matelas',
+                'slug' => 'matelas',
+            ],
+            [
+                'id' => 'category-2',
+                'label' => 'Oreillers',
+                'slug' => 'oreillers',
+            ],
         ]);
 
         $this->checkRoute('/boutique?categorie=matelas')->assertNoContent();
+        $this->checkRoute('/boutique?categorie=matelas,oreillers')->assertNoContent();
+        $this->checkRoute('/boutique?categorie=matelas%2Coreillers&tri=prix')->assertNoContent();
+        $this->checkRoute('/boutique?categorie=matelas&tri=prix')->assertNoContent();
         $this->checkRoute('/boutique?categorie=inexistant')->assertForbidden();
         $this->checkRoute('/boutique?categorie=matelas%2Cinexistant')->assertForbidden();
+        $this->checkRoute('/boutique?categorie=matelas%2C')->assertForbidden();
     }
 
     public function test_category_slug_redirects_when_it_exists_and_returns_404_otherwise(): void

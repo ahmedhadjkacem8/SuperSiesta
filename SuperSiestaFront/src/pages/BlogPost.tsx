@@ -140,8 +140,12 @@ export default function BlogPost() {
               width={1200}
               widths={[384, 768, 1200]}
               sizes="(min-width: 1024px) 896px, 100vw"
-              alt=""
+              alt={post.title}
               className="w-full h-full object-cover"
+              intrinsicWidth={1200}
+              intrinsicHeight={1200}
+              loading="eager"
+              fetchPriority="high"
             />
           </div>
         )}

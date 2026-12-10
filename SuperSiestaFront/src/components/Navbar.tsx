@@ -55,7 +55,9 @@ export default function Navbar() {
           <img 
             src="/images/logo.png" 
             alt="Siesta Officiel" 
-            className="h-12 w-auto animate-float" 
+            width={305}
+            height={184}
+            className="h-12 w-[79.57px] animate-float"
           />
         </button>
 

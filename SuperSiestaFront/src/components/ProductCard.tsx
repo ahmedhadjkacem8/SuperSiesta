@@ -21,6 +21,7 @@ interface ProductCardProps {
   onImageClick?: (product: Product) => void;
   onSelectGroup?: (group: OrderSizeGroup) => void;
   verticalPlaceButtons?: boolean;
+  priority?: boolean;
 }
 
 // ─── Groupes de dimensions par nombre de places ──────────────────────────────
@@ -344,6 +345,7 @@ function ProductCard({
   onImageClick,
   onSelectGroup,
   verticalPlaceButtons,
+  priority = false,
 }: ProductCardProps) {
   const { t, isRTL } = useLanguage();
   const { addItem } = useCart();
@@ -469,7 +471,8 @@ function ProductCard({
               sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
               alt={product.name}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              loading="lazy"
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : undefined}
               decoding="async"
               intrinsicWidth={1200}
               intrinsicHeight={1200}
@@ -516,7 +519,7 @@ function ProductCard({
         </div>
 
         {/* Contenu (padding haut pour laisser la place à la moitié des boutons) */}
-        <div className="px-2 pb-2 pt-4 sm:px-4 sm:pb-4 sm:pt-6 flex flex-col flex-1">
+        <div className="min-h-[10rem] px-2 pb-2 pt-4 sm:px-4 sm:pb-4 sm:pt-6 flex flex-col flex-1">
           <p className="text-[10px] sm:text-[11px] text-muted-foreground mb-0.5 sm:mb-1 uppercase tracking-[0.1em] font-medium">
             {product.categorie}
           </p>

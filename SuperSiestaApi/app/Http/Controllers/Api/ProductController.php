@@ -156,8 +156,8 @@ class ProductController extends BaseController
             && (string) $request->input('slug') !== (string) $product->slug
         ) {
             $slugRules[] = 'max:60';
+            $slugRules[] = Slug::validationRule();
         }
-        $slugRules[] = Slug::validationRule();
         $slugRules[] = 'unique:products,slug,' . $product->id;
 
         $validated = $request->validate([

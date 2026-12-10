@@ -213,8 +213,8 @@ class BlogPostController extends BaseController
             && (string) $request->input('slug') !== (string) $post->slug
         ) {
             $slugRules[] = 'max:60';
+            $slugRules[] = Slug::validationRule();
         }
-        $slugRules[] = Slug::validationRule();
         $slugRules[] = 'unique:blog_posts,slug,' . $post->id;
 
         $validated = $request->validate([

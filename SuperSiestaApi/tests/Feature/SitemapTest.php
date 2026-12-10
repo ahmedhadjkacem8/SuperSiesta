@@ -143,26 +143,27 @@ class SitemapTest extends TestCase
 
     public function test_sitemap_lists_all_eleven_products_without_seo_meta_entries(): void
     {
-        $productSlugs = [
-            'matelas-medico-pillow',
-            'matelas-relax',
-            'matelas-relax-pillow',
-            'matelas-soft-plus',
-            'matelas-tendresse-pillow',
-            'matelas-tendresse-plus',
-            'matelas-top-relax-matelas-viscoelastique',
-            'matelas-venise-pillow',
-            'matelas-venise-plus',
-            'oreiller-ortho',
-            'ortho-medical',
+        $products = [
+            ['slug' => 'matelas-medico-pillow'],
+            ['slug' => 'matelas-relax', 'name' => 'Matelas Relax+', 'canonical_slug' => 'matelas-relax-plus'],
+            ['slug' => 'matelas-relax-pillow'],
+            ['slug' => 'matelas-soft-plus'],
+            ['slug' => 'matelas-tendresse-pillow'],
+            ['slug' => 'matelas-tendresse-plus'],
+            ['slug' => 'matelas-top-relax-matelas-viscoelastique'],
+            ['slug' => 'matelas-venise-pillow'],
+            ['slug' => 'matelas-venise-plus'],
+            ['slug' => 'oreiller-ortho'],
+            ['slug' => 'ortho-medical'],
         ];
         $now = now();
 
-        foreach ($productSlugs as $index => $slug) {
+        foreach ($products as $index => $product) {
             $id = sprintf('d7157076-090f-42f5-a678-%012d', $index + 100);
             DB::table('products')->insert([
                 'id' => $id,
-                'slug' => $slug,
+                'name' => $product['name'] ?? null,
+                'slug' => $product['slug'],
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
@@ -181,10 +182,12 @@ class SitemapTest extends TestCase
             static fn (?string $path): bool => is_string($path) && str_starts_with($path, '/produit/')
         ));
 
-        $this->assertCount(11, $productPaths);
-        foreach ($productSlugs as $slug) {
-            $this->assertContains('/produit/' . $slug, $productPaths);
+        $this->assertCount(count($products), $productPaths);
+        foreach ($products as $product) {
+            $canonicalSlug = $product['canonical_slug'] ?? $product['slug'];
+            $this->assertContains('/produit/' . $canonicalSlug, $productPaths);
         }
+        $this->assertNotContains('/produit/matelas-relax', $productPaths);
     }
 
     public function test_sitemap_canonicalizes_legacy_product_slugs_and_uses_legacy_seo_meta_rules(): void

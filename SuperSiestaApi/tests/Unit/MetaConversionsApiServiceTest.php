@@ -10,6 +10,8 @@ use Tests\TestCase;
 
 class MetaConversionsApiServiceTest extends TestCase
 {
+    private const EVENT_SOURCE_URL = 'https://example.test/meta-test';
+
     protected MetaConversionsApiService $service;
 
     protected function setUp(): void
@@ -112,7 +114,13 @@ class MetaConversionsApiServiceTest extends TestCase
             ], 400),
         ]);
 
-        $result = $this->service->sendEvent('Purchase', ['email' => 'user@test.tn'], ['value' => 100], 'event-err-123');
+        $result = $this->service->sendEvent(
+            'Purchase',
+            ['email' => 'user@test.tn'],
+            ['value' => 100],
+            'event-err-123',
+            self::EVENT_SOURCE_URL
+        );
 
         $this->assertEquals('error', $result['status']);
         $this->assertEquals(400, $result['code']);
@@ -146,7 +154,7 @@ class MetaConversionsApiServiceTest extends TestCase
 
         $eventId = 'uuid-event-purchase-999';
 
-        $result = $this->service->sendEvent('Purchase', $userData, $customData, $eventId);
+        $result = $this->service->sendEvent('Purchase', $userData, $customData, $eventId, self::EVENT_SOURCE_URL);
 
         $this->assertEquals('success', $result['status']);
 
@@ -186,7 +194,7 @@ class MetaConversionsApiServiceTest extends TestCase
             'currency' => 'EUR', // Should be ignored and forced to TND
         ];
 
-        $this->service->sendEvent('ViewContent', [], $customData, 'event-curr-override');
+        $this->service->sendEvent('ViewContent', [], $customData, 'event-curr-override', self::EVENT_SOURCE_URL);
 
         Http::assertSent(function ($request) {
             $data = json_decode($request->body(), true) ?? [];
@@ -229,6 +237,7 @@ class MetaConversionsApiServiceTest extends TestCase
             [],
             ['value' => '24.5', 'currency' => 'eur'],
             'event-valid-value',
+            self::EVENT_SOURCE_URL,
         );
 
         Http::assertSent(function ($request) {
@@ -253,7 +262,7 @@ class MetaConversionsApiServiceTest extends TestCase
             ['email' => 'user@test.tn'],
             ['value' => 100],
             'event-retry-500',
-            null,
+            self::EVENT_SOURCE_URL,
             true // throwOnRetryableError
         );
     }
@@ -273,7 +282,7 @@ class MetaConversionsApiServiceTest extends TestCase
             ['email' => 'user@test.tn'],
             ['value' => 100],
             'event-retry-429',
-            null,
+            self::EVENT_SOURCE_URL,
             true
         );
     }
@@ -293,7 +302,7 @@ class MetaConversionsApiServiceTest extends TestCase
             ['email' => 'user@test.tn'],
             ['value' => 100],
             'event-no-retry-400',
-            null,
+            self::EVENT_SOURCE_URL,
             true
         );
 

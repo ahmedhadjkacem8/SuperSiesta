@@ -139,7 +139,7 @@ const hasPlaceOptionsForProduct = (sizes: any[], dimensions: any[]) => {
   });
 };
 
-function ProductGallery({ images }: { images: string[] }) {
+function ProductGallery({ images, productName }: { images: string[]; productName: string }) {
   const [index, setIndex] = useState(0);
   const total = images.length;
   const thumbsRef = useRef<HTMLDivElement>(null);
@@ -194,7 +194,7 @@ function ProductGallery({ images }: { images: string[] }) {
               width={1200}
               widths={[384, 768, 1200, 1600]}
               sizes="(min-width: 1024px) 50vw, 100vw"
-              alt=""
+              alt={`${productName} - vue ${index + 1}`}
               draggable={false}
               className="w-full h-full object-cover select-none"
               intrinsicWidth={1200}
@@ -486,8 +486,17 @@ export default function ProduitDetail() {
 
   if (isLoading) {
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <main className="max-w-7xl mx-auto min-h-screen px-4 py-10" aria-busy="true">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
+          <div className="aspect-square animate-pulse rounded-3xl bg-muted" />
+          <div className="space-y-6">
+            <div className="h-4 w-28 animate-pulse rounded bg-muted" />
+            <div className="h-10 w-3/4 animate-pulse rounded bg-muted" />
+            <div className="h-6 w-1/3 animate-pulse rounded bg-muted" />
+            <div className="h-24 animate-pulse rounded-2xl bg-muted" />
+            <div className="h-12 w-2/3 animate-pulse rounded-xl bg-muted" />
+          </div>
+        </div>
       </main>
     );
   }
@@ -599,6 +608,7 @@ export default function ProduitDetail() {
         <ProductGallery
           key={product.id}
           images={productGalleryImages.length ? productGalleryImages : [product.image]}
+          productName={product.name}
         />
         {/* ================= FIN GALERIE ================= */}
 
