@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 
 // Allow model-viewer element in this TSX file
 declare global {
@@ -152,11 +152,49 @@ const hasPlaceOptionsForProduct = (sizes: any[], dimensions: any[]) => {
 function ProductGallery({ images, productName }: { images: string[]; productName: string }) {
   const [index, setIndex] = useState(0);
   const total = images.length;
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const thumbsRef = useRef<HTMLDivElement>(null);
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const prev = () => setIndex((i) => (i - 1 + total) % total);
-  const next = () => setIndex((i) => (i + 1) % total);
+  const scrollToSlide = (targetIdx: number) => {
+    if (total === 0) return;
+    const target = ((targetIdx % total) + total) % total;
+    setIndex(target);
+    const gallery = galleryRef.current;
+    if (gallery) {
+      gallery.scrollTo({ left: target * gallery.clientWidth, behavior: "smooth" });
+    }
+  };
+
+  const prev = () => scrollToSlide(index - 1);
+  const next = () => scrollToSlide(index + 1);
+
+  useEffect(() => {
+    const gallery = galleryRef.current;
+    if (!gallery || total <= 1 || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const idx = Number((entry.target as HTMLElement).dataset.slideIndex);
+            if (!Number.isNaN(idx)) {
+              setIndex(idx);
+            }
+            break;
+          }
+        }
+      },
+      { root: gallery, threshold: 0.6 }
+    );
+
+    slideRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [total]);
 
   // Garde la miniature active visible dans la bande (sans faire défiler la page)
   useEffect(() => {
@@ -180,40 +218,35 @@ function ProductGallery({ images, productName }: { images: string[]; productName
       }}
       className="space-y-3 outline-none"
     >
-      {/* Grande image */}
+      {/* Grande image (carrousel natif CSS scroll-snap) */}
       <div className="group relative aspect-square bg-muted rounded-3xl overflow-hidden">
-        <AnimatePresence initial={false}>
-          <motion.div
-            key={index}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            drag={total > 1 ? "x" : false}
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.2}
-            onDragEnd={(_, info) => {
-              if (info.offset.x < -70 || info.velocity.x < -500) next();
-              else if (info.offset.x > 70 || info.velocity.x > 500) prev();
-            }}
-            style={{ touchAction: "pan-y" }}
-            className="absolute inset-0"
-          >
-            <ResponsiveImage
-              imagePath={images[index]}
-              width={1200}
-              widths={[384, 768, 1200, 1600]}
-              sizes="(min-width: 1024px) 50vw, 100vw"
-              alt={`${productName} - vue ${index + 1}`}
-              draggable={false}
-              className="w-full h-full object-cover select-none"
-              intrinsicWidth={1200}
-              intrinsicHeight={1200}
-              loading={index === 0 ? "eager" : "lazy"}
-              fetchPriority={index === 0 ? "high" : "auto"}
-            />
-          </motion.div>
-        </AnimatePresence>
+        <div
+          ref={galleryRef}
+          className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth overscroll-x-contain h-full w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {images.map((img, i) => (
+            <div
+              key={i}
+              ref={(el) => { slideRefs.current[i] = el; }}
+              data-slide-index={i}
+              className="snap-start shrink-0 w-full h-full"
+            >
+              <ResponsiveImage
+                imagePath={img}
+                width={1200}
+                widths={[384, 768, 1200, 1600]}
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                alt={`${productName} - vue ${i + 1}`}
+                draggable={false}
+                className="w-full h-full object-cover select-none"
+                intrinsicWidth={1200}
+                intrinsicHeight={1200}
+                loading={i === 0 ? "eager" : "lazy"}
+                fetchPriority={i === 0 ? "high" : "auto"}
+              />
+            </div>
+          ))}
+        </div>
 
         {total > 1 && (
           <>
@@ -256,7 +289,7 @@ function ProductGallery({ images, productName }: { images: string[]; productName
               ref={(el) => {
                 thumbRefs.current[i] = el;
               }}
-              onClick={() => setIndex(i)}
+              onClick={() => scrollToSlide(i)}
               aria-label={`Voir l'image ${i + 1}`}
               aria-current={i === index}
               className={`shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all ${i === index
@@ -1008,7 +1041,7 @@ export default function ProduitDetail() {
 
       <section className=" py-24 mt-16">
         <div className="max-w-7xl mx-auto px-4">
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -1023,7 +1056,7 @@ export default function ProduitDetail() {
                 <span className="text-lg font-black text-primary ml-3">{averageRating}/5</span>
               </div>
             )}
-          </motion.div>
+          </m.div>
 
           {!user && (
             <div className="text-center mb-6">
@@ -1112,7 +1145,7 @@ export default function ProduitDetail() {
                 {reviews && reviews.length > 0 ? (
                   <>
                     <AnimatePresence mode="wait">
-                      <motion.div
+                      <m.div
                         key={reviewsPageIndex}
                         initial={{ opacity: 0, x: 20 }}
                         animate={{ opacity: 1, x: 0 }}
@@ -1121,7 +1154,7 @@ export default function ProduitDetail() {
                         className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
                       >
                         {reviews.slice(reviewsPageIndex * (windowWidth < 768 ? 1 : windowWidth < 1024 ? 2 : 3), (reviewsPageIndex + 1) * (windowWidth < 768 ? 1 : windowWidth < 1024 ? 2 : 3)).map((r, i) => (
-                          <motion.div
+                          <m.div
                             key={i}
                             initial={{ opacity: 0, y: 20 }}
                             whileInView={{ opacity: 1, y: 0 }}
@@ -1157,9 +1190,9 @@ export default function ProduitDetail() {
                                 <p className="text-xs text-muted-foreground uppercase font-bold tracking-wider">{r.city || ''}</p>
                               </div>
                             </div>
-                          </motion.div>
+                          </m.div>
                         ))}
-                      </motion.div>
+                      </m.div>
                     </AnimatePresence>
 
                     {reviews.length > (windowWidth < 768 ? 1 : windowWidth < 1024 ? 2 : 3) && (

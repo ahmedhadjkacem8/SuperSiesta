@@ -3,6 +3,7 @@ import { useCart } from "@/context/CartContext";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatPrice } from "@/lib/utils";
+import { getResponsiveImageUrl } from "@/utils/imageUtils";
 
 export default function CartDrawer() {
   const { items, isOpen, closeCart, removeItem, updateQty, total } = useCart();
@@ -49,8 +50,12 @@ export default function CartDrawer() {
                 className="flex gap-3 bg-muted/50 rounded-2xl p-3"
               >
                 <img
-                  src={item.product.image}
+                  src={getResponsiveImageUrl(item.product.image, 192)}
                   alt={item.product.name}
+                  width={80}
+                  height={80}
+                  loading="lazy"
+                  decoding="async"
                   className="w-20 h-20 object-cover rounded-xl flex-shrink-0"
                 />
                 <div className="flex-1 min-w-0">

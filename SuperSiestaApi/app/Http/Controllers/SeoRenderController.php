@@ -401,6 +401,7 @@ class SeoRenderController extends Controller
         );
 
         $heroPreloadLinks = $routeName === 'seo.home' ? $this->buildHeroPreloadLinks() : '';
+        $heroBootstrapScript = $routeName === 'seo.home' ? $this->buildHeroBootstrapScript() : '';
 
         $headTags = <<<HTML
     <title>{$title}</title>
@@ -408,6 +409,7 @@ class SeoRenderController extends Controller
     <meta name="robots" content="{$robots}" />
     <link rel="canonical" href="{$url}" />
     {$heroPreloadLinks}
+    {$heroBootstrapScript}
 
     <meta property="og:title" content="{$title}" />
     <meta property="og:description" content="{$description}" />
@@ -539,6 +541,52 @@ HTML;
             $withHead,
             1
         ) ?? $withHead;
+    }
+
+    private function buildHeroBootstrapScript(): string
+    {
+        if (!Schema::hasTable('hero_slides') || !Schema::hasColumn('hero_slides', 'image_url')) {
+            return '';
+        }
+
+        $firstSlide = HeroSlide::query()
+            ->where('active', true)
+            ->orderBy('sort_order')
+            ->first(['id', 'title', 'subtitle', 'cta_text', 'cta_link', 'image_url', 'mobile_image_url', 'sort_order', 'active']);
+
+        if (!$firstSlide || empty($firstSlide->image_url)) {
+            return '';
+        }
+
+        $payload = [
+            'id' => (string) $firstSlide->id,
+            'title' => $firstSlide->title,
+            'subtitle' => $firstSlide->subtitle,
+            'cta_text' => $firstSlide->cta_text,
+            'cta_link' => $firstSlide->cta_link,
+            'image_url' => (string) $firstSlide->image_url,
+            'mobile_image_url' => $firstSlide->mobile_image_url,
+            'sort_order' => (int) ($firstSlide->sort_order ?? 0),
+            'active' => (bool) $firstSlide->active,
+        ];
+
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+        if ($json === false) {
+            return '';
+        }
+
+        return "<script>window.__HERO__={$json};</script>";
+    }
+
+    private function seoBodyImageUrl(mixed $path, int $width = 768): ?string
+    {
+        if (!is_string($path) || trim($path) === '') {
+            return null;
+        }
+
+        $mediaUrl = $this->responsiveMediaUrl($path, $width);
+
+        return $mediaUrl !== '' ? $mediaUrl : null;
     }
 
     private function buildHeroPreloadLinks(): string
@@ -686,9 +734,9 @@ HTML;
             is_array($product->images) ? $product->images : []
         )));
         foreach ($imagePaths as $imagePath) {
-            $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $imagePath);
+            $imageUrl = $this->seoBodyImageUrl($imagePath, 768);
             if ($imageUrl !== null) {
-                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($product->name) . '" loading="lazy" decoding="async" />';
+                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($product->name) . '" width="768" height="768" loading="lazy" decoding="async" />';
             }
         }
 
@@ -717,9 +765,9 @@ HTML;
         }
 
         if ($post->image_url) {
-            $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $post->image_url);
+            $imageUrl = $this->seoBodyImageUrl($post->image_url, 768);
             if ($imageUrl !== null) {
-                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($post->title) . '" loading="lazy" decoding="async" />';
+                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($post->title) . '" width="768" height="768" loading="lazy" decoding="async" />';
             }
         }
 
@@ -856,9 +904,9 @@ HTML;
             $html .= '<section>' . $description . '</section>';
         }
         if ($gamme->cover_image) {
-            $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $gamme->cover_image);
+            $imageUrl = $this->seoBodyImageUrl($gamme->cover_image, 768);
             if ($imageUrl !== null) {
-                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($gamme->name) . '" loading="lazy" decoding="async" />';
+                $html .= '<img src="' . e($imageUrl) . '" alt="' . e($gamme->name) . '" width="768" height="768" loading="lazy" decoding="async" />';
             }
         }
 
@@ -918,9 +966,9 @@ HTML;
             }
 
             if ($showroom->image_url) {
-                $imageUrl = $this->absoluteSeoImageUrl($frontUrl, $showroom->image_url);
+                $imageUrl = $this->seoBodyImageUrl($showroom->image_url, 768);
                 if ($imageUrl !== null) {
-                    $html .= '<img src="' . e($imageUrl) . '" alt="' . e($showroom->name) . '" loading="lazy" decoding="async" />';
+                    $html .= '<img src="' . e($imageUrl) . '" alt="' . e($showroom->name) . '" width="768" height="768" loading="lazy" decoding="async" />';
                 }
             }
             $html .= '</section>';
@@ -1725,8 +1773,9 @@ HTML;
                 $medicoImage = $frontUrl . '/' . ltrim($medicoImage, '/');
             }
             $medicoContent = $renderSeoBlock($medicoBlock);
-            $medicoImageMarkup = is_string($medicoImage) && $medicoImage !== ''
-                ? '<img src="' . e($medicoImage) . '" alt="' . e($medicoFacts['image_alt'] ?? '') . '" loading="lazy" decoding="async" />'
+            $medicoMediaUrl = $this->seoBodyImageUrl($medicoImage, 768);
+            $medicoImageMarkup = $medicoMediaUrl !== null
+                ? '<img src="' . e($medicoMediaUrl) . '" alt="' . e($medicoFacts['image_alt'] ?? '') . '" width="768" height="768" loading="lazy" decoding="async" />'
                 : '';
             $html .= '<section><div>' . $medicoImageMarkup . '<div>'
                 . $medicoContent . '</div></div></section>';

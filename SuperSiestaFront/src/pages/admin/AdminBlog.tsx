@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import AdminLayout from "@/components/admin/AdminLayout";
 import ImageUpload from "@/components/ImageUpload";
 import VideoUpload from "@/components/VideoUpload";
@@ -474,7 +474,7 @@ export default function AdminBlog() {
       ) : (
         <div className="space-y-3">
           {posts.map((p, i) => (
-            <motion.div 
+            <m.div 
               layout
               key={p.id} 
               initial={{ opacity: 0, y: 10 }}
@@ -526,7 +526,7 @@ export default function AdminBlog() {
                 <button onClick={() => handleEdit(p)} disabled={blogActions.isPending} aria-label={`Modifier l’article « ${p.title} »`} className="p-2 rounded-lg hover:bg-muted"><Edit aria-hidden="true" className="w-4 h-4" /></button>
                 <button onClick={() => handleDelete(p.id)} disabled={blogActions.isPending} aria-label={`Supprimer l’article « ${p.title} »`} className="p-2 rounded-lg hover:bg-destructive/10 text-destructive"><Trash2 aria-hidden="true" className="w-4 h-4" /></button>
               </div>
-            </motion.div>
+            </m.div>
           ))}
         </div>
       )}

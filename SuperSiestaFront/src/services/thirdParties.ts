@@ -180,61 +180,23 @@ export function loadThirdParties() {
     "keydown",
   ];
 
-  // 3. Nettoyage des événements et des callbacks
   const cleanup = () => {
     interactionEvents.forEach((event) => {
       window.removeEventListener(event, onInteraction);
     });
-
-    window.removeEventListener("load", onLoad);
-
-    if (idleHandle !== undefined) {
-      target.cancelIdleCallback?.(idleHandle);
-      idleHandle = undefined;
-    }
-
-    if (timeoutHandle !== undefined) {
-      window.clearTimeout(timeoutHandle);
-      timeoutHandle = undefined;
-    }
   };
 
-  // 4. Chargement après une interaction utilisateur
+  // 4. Chargement uniquement à la première interaction utilisateur (pas de timeout auto)
   const onInteraction = () => {
     cleanup();
     loadScripts(target);
   };
 
-  // 5. Chargement après le chargement complet de la page (max 4 s)
-  const onLoad = () => {
-    if (target.requestIdleCallback) {
-      idleHandle = target.requestIdleCallback(
-        () => {
-          cleanup();
-          loadScripts(target);
-        },
-        { timeout: 4000 }
-      );
-    } else {
-      timeoutHandle = window.setTimeout(() => {
-        cleanup();
-        loadScripts(target);
-      }, 4000);
-    }
-  };
-
-  // 6. Écouter les interactions
+  // 5. Écouter les interactions
   interactionEvents.forEach((event) => {
     window.addEventListener(event, onInteraction, {
       once: true,
       passive: true,
     });
   });
-
-  // 7. Vérifier si la page est déjà complètement chargée
-  if (document.readyState === "complete") {
-    onLoad();
-  } else {
-    window.addEventListener("load", onLoad, { once: true });
-  }
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Ban, Banknote, CreditCard, ShoppingCart, Star, Truck } from "lucide-react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { AverageBasketCard } from "@/components/admin/dashboard/AverageBasketCard";
@@ -112,9 +112,9 @@ export default function AdminDashboard() {
         )}
         <section aria-label="Indicateurs clés" className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
           {cards.map((card, index) => (
-            <motion.div key={card.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04 }}>
+            <m.div key={card.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04 }}>
               <KpiCard {...card} loading={data.loading} />
-            </motion.div>
+            </m.div>
           ))}
         </section>
 

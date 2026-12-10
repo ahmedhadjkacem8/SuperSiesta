@@ -31,7 +31,8 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: "es2020",
-    sourcemap: "hidden",
+    sourcemap: false,
+    chunkSizeWarningLimit: 1100,
     rollupOptions: {
       output: {
         manualChunks(id) {

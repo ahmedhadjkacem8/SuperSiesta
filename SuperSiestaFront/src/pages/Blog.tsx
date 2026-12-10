@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2, Calendar, Tag, ArrowRight, ChevronRight, ChevronLeft, Star, Play } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import useEmblaCarousel from "embla-carousel-react";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import { BlogPost, getBlogVideoStreamUrl, useBlogPosts } from "@/hooks/useBlog";
@@ -231,7 +231,7 @@ export default function Blog() {
         ) : filtered.length === 0 ? (
           <p className="text-center text-muted-foreground py-10">Aucun article pour le moment.</p>
         ) : (
-          <motion.div
+          <m.div
             variants={staggerContainer}
             initial="initial"
             whileInView="whileInView"
@@ -239,7 +239,7 @@ export default function Blog() {
             className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-8"
           >
             {filtered.map((post) => (
-              <motion.div key={post.id} variants={fadeInUp}>
+              <m.div key={post.id} variants={fadeInUp}>
                 <Link
                   to={`/blog/${normalizeExistingSlug(post.slug)}`}
                   className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300"
@@ -294,9 +294,9 @@ export default function Blog() {
                     </div>
                   </div>
                 </Link>
-              </motion.div>
+              </m.div>
             ))}
-          </motion.div>
+          </m.div>
         )}
       </section>
     </main>

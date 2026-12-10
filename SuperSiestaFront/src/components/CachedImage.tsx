@@ -1,11 +1,13 @@
-// SuperSiestaFront/src/components/CachedImage.tsx
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { getImageUrl, getResponsiveImageSrcSet, getResponsiveImageUrl } from '@/utils/imageUtils'
 
 interface CachedImageProps {
   src: string
   alt: string
   className?: string
   fallback?: string
+  width?: number
+  height?: number
   onLoad?: () => void
   onError?: () => void
   loading?: "lazy" | "eager"
@@ -13,62 +15,55 @@ interface CachedImageProps {
   noCache?: boolean
 }
 
-/**
- * Composant Image simplifié qui charge les images directement.
- */
 export default function CachedImage({
   src,
   alt,
   className,
   fallback,
+  width = 768,
+  height = 768,
   onLoad,
   onError,
   loading = "lazy",
   fetchPriority = "auto",
   noCache = false,
 }: CachedImageProps) {
-  const [imageSrc, setImageSrc] = useState<string>('')
-  const [isLoading, setIsLoading] = useState(true)
-
-  // Détermine si c'est une image publique ou via API
-  const isPublicFile = useMemo(() => {
-    if (!src) return false
-    // Les fichiers publics commencent par /storage/ ou /uploads/
-    return src.startsWith('/storage') || src.startsWith('/uploads') || (src.startsWith('http') && (src.includes('/storage/') || src.includes('/uploads/')))
-  }, [src])
+  const [useOriginal, setUseOriginal] = useState(false)
+  const [hasError, setHasError] = useState(false)
 
   useEffect(() => {
-    if (!src) {
-      console.warn('[CachedImage] No src provided');
-      setImageSrc(fallback || '')
-      setIsLoading(false)
-      return
-    }
+    setUseOriginal(false)
+    setHasError(false)
+  }, [src])
 
-    setIsLoading(true)
-    let resolved = src
-    if (noCache) {
-      const sep = resolved.includes('?') ? '&' : '?'
-      resolved = `${resolved}${sep}_=${Date.now()}`
-    }
-    setImageSrc(resolved)
-    setIsLoading(false)
-  }, [src, fallback, noCache])
+  const originalUrl = getImageUrl(src)
+  let resolvedUrl = useOriginal ? originalUrl : getResponsiveImageUrl(src, width)
+  if (noCache && resolvedUrl) {
+    const sep = resolvedUrl.includes('?') ? '&' : '?'
+    resolvedUrl = `${resolvedUrl}${sep}_=${Date.now()}`
+  }
+
+  const srcSet = !useOriginal && !noCache ? getResponsiveImageSrcSet(src, [384, 768, 1200]) : undefined
 
   const handleLoad = useCallback(() => {
-    setIsLoading(false)
     onLoad?.()
   }, [onLoad])
 
   const handleError = useCallback(() => {
-    console.error(`[CachedImage] Failed to load: ${src}`)
-    setImageSrc(fallback || '')
+    if (!useOriginal && resolvedUrl !== originalUrl) {
+      setUseOriginal(true)
+      return
+    }
+    setHasError(true)
     onError?.()
-  }, [src, fallback, onError])
+  }, [useOriginal, resolvedUrl, originalUrl, onError])
 
   return (
     <img
-      src={imageSrc}
+      src={hasError ? (fallback || '') : (resolvedUrl || fallback || '')}
+      srcSet={hasError ? undefined : srcSet}
+      width={width}
+      height={height}
       alt={alt}
       className={className}
       onLoad={handleLoad}

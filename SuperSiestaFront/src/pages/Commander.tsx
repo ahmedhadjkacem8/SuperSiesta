@@ -7,7 +7,7 @@ import { Check, ChevronLeft, Package, Phone, MapPin, User, Loader2, Navigation, 
 import { toast } from "sonner";
 import { api } from "@/lib/apiClient";
 import { formatPrice } from "@/lib/utils";
-import { getImageUrl } from "@/utils/imageUtils";
+import { getImageUrl, getResponsiveImageUrl } from "@/utils/imageUtils";
 import { generateEventId, trackInitiateCheckout, trackPurchase, getFbpCookie, getFbcCookie } from "@/services/metaPixel";
 import { trackGABeginCheckout, trackGAPurchase, trackGAContactClick } from "@/services/analytics";
 import { getAdsClickIds, syncMetaAttribution } from "@/services/adsAttribution";
@@ -807,7 +807,7 @@ export default function Commander() {
               {items.map((item) => (
                 <div key={`${item.product.id}-${item.size.label}`} className="flex gap-4">
                   <div className="relative">
-                    <img src={getImageUrl(item.product.image)} alt={item.product.name} className="w-20 h-20 object-cover rounded-xl flex-shrink-0 shadow-sm" />
+                    <img src={getResponsiveImageUrl(item.product.image, 192)} alt={item.product.name} width={80} height={80} loading="lazy" decoding="async" className="w-20 h-20 object-cover rounded-xl flex-shrink-0 shadow-sm" />
                     <span className="absolute -top-2 -right-2 bg-primary text-primary-foreground text-[10px] font-bold w-6 h-6 flex items-center justify-center rounded-full border-2 border-white shadow-sm">
                       {item.quantity}
                     </span>
@@ -832,7 +832,7 @@ export default function Commander() {
                           </p>
                           {sizeGifts.map((gift: any) => (
                             <div key={gift.id} className="bg-emerald-50/50 rounded-xl p-2 border border-emerald-100 flex items-center gap-2 animate-in fade-in zoom-in-95 duration-300">
-                              {gift.image && <img src={getImageUrl(gift.image)} alt={gift.titre} className="w-10 h-10 object-cover rounded-lg flex-shrink-0 shadow-xs" />}
+                              {gift.image && <img src={getResponsiveImageUrl(gift.image, 96)} alt={gift.titre} width={40} height={40} loading="lazy" decoding="async" className="w-10 h-10 object-cover rounded-lg flex-shrink-0 shadow-xs" />}
                               <div className="flex-1 min-w-0">
                                 <p className="font-bold text-[11px] text-emerald-800 truncate">{gift.titre}</p>
                                 <p className="text-[9px] text-emerald-600 font-medium">Offert avec cette dimension</p>

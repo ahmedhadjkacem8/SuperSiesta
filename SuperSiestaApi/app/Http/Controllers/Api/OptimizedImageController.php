@@ -44,10 +44,13 @@ class OptimizedImageController
         $targetWidth = min((int) $validated['width'], $sourceWidth);
         $variantPath = 'optimized/' . hash('sha256', $path . ':' . $disk->lastModified($path) . ':' . $targetWidth) . '.webp';
         if ($disk->exists($variantPath)) {
-            return response()->file($disk->path($variantPath), [
+            $cachedAbsolutePath = $disk->path($variantPath);
+            $lastModified = gmdate('D, d M Y H:i:s', @filemtime($cachedAbsolutePath) ?: time()) . ' GMT';
+            return response()->file($cachedAbsolutePath, [
                 'Content-Type' => 'image/webp',
                 'Cache-Control' => 'public, max-age=31536000, immutable',
                 'ETag' => '"' . basename($variantPath, '.webp') . '"',
+                'Last-Modified' => $lastModified,
             ]);
         }
 
@@ -111,10 +114,13 @@ class OptimizedImageController
         imagedestroy($sourceImage);
         imagedestroy($targetImage);
 
+        $lastModified = gmdate('D, d M Y H:i:s', @filemtime($absoluteVariantPath) ?: time()) . ' GMT';
+
         return response()->file($absoluteVariantPath, [
             'Content-Type' => 'image/webp',
             'Cache-Control' => 'public, max-age=31536000, immutable',
             'ETag' => '"' . basename($variantPath, '.webp') . '"',
+            'Last-Modified' => $lastModified,
         ]);
     }
 }

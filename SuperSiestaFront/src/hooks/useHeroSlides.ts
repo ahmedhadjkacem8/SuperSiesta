@@ -13,7 +13,18 @@ export interface HeroSlide {
   active: boolean;
 }
 
+declare global {
+  interface Window {
+    __HERO__?: HeroSlide;
+  }
+}
+
 export const useHeroSlides = (onlyActive = false) => {
+  const initialHero =
+    typeof window !== "undefined" && onlyActive && window.__HERO__?.image_url
+      ? [window.__HERO__]
+      : undefined;
+
   return useQuery({
     queryKey: ['hero-slides', onlyActive],
     queryFn: async () => {
@@ -24,6 +35,8 @@ export const useHeroSlides = (onlyActive = false) => {
       }
       return sorted;
     },
+    initialData: initialHero,
+    initialDataUpdatedAt: 0,
     staleTime: 1000 * 60 * 5, // 5 minutes
   });
 };

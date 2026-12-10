@@ -1,9 +1,9 @@
-import { useState, useCallback, useEffect, useLayoutEffect } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 import { m, AnimatePresence, type Variants } from "framer-motion";
 import ResponsiveImage from "@/components/ResponsiveImage";
-import { getResponsiveImageSrcSet, getResponsiveImageUrl } from "@/utils/imageUtils";
+import { getResponsiveImageSrcSet } from "@/utils/imageUtils";
 import { useLanguage } from "@/context/LanguageContext";
 
 interface HeroSlide {
@@ -75,40 +75,6 @@ export default function HeroSlider({ slides }: HeroSliderProps) {
     const timer = setInterval(next, 6000);
     return () => clearInterval(timer);
   }, [next, slides.length]);
-
-  useLayoutEffect(() => {
-    const firstSlide = slides[0];
-    if (!firstSlide?.image_url) return;
-    if (document.head.querySelector('link[data-hero-preload="1"]')) return;
-
-    const preload = document.createElement("link");
-    preload.rel = "preload";
-    preload.as = "image";
-    preload.href = getResponsiveImageUrl(firstSlide.image_url, 1200);
-    preload.imageSrcset = getResponsiveImageSrcSet(firstSlide.image_url, [768, 1200, 1600]);
-    preload.imageSizes = "100vw";
-    if (firstSlide.mobile_image_url) {
-      preload.media = "(min-width: 768px)";
-    }
-    document.head.appendChild(preload);
-
-    if (firstSlide.mobile_image_url) {
-      const mobilePreload = document.createElement("link");
-      mobilePreload.rel = "preload";
-      mobilePreload.as = "image";
-      mobilePreload.href = getResponsiveImageUrl(firstSlide.mobile_image_url, 768);
-      mobilePreload.imageSrcset = getResponsiveImageSrcSet(firstSlide.mobile_image_url, [384, 768, 1200]);
-      mobilePreload.imageSizes = "100vw";
-      mobilePreload.media = "(max-width: 767px)";
-      document.head.appendChild(mobilePreload);
-      return () => {
-        preload.remove();
-        mobilePreload.remove();
-      };
-    }
-
-    return () => preload.remove();
-  }, [slides]);
 
   if (!slides || slides.length === 0) return null;
 

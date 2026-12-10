@@ -328,7 +328,7 @@ function RouteMetadataUpdater() {
 }
 
 const App = () => (
-  <LazyMotion features={domAnimation}>
+  <LazyMotion features={domAnimation} strict>
     <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <LanguageProvider>

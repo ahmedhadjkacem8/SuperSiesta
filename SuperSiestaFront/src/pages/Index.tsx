@@ -538,6 +538,47 @@ export default function Index() {
 const [carouselIndex, setCarouselIndex] = useState(0);
 const [isPaused, setIsPaused] = useState(false);
 const [hasUserScrolled, setHasUserScrolled] = useState(false);
+const gammesCarouselRef = useRef<HTMLDivElement>(null);
+const gammeSlideRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+const scrollToGamme = (idx: number, pause = true) => {
+  if (gammes.length === 0) return;
+  const target = ((idx % gammes.length) + gammes.length) % gammes.length;
+  if (pause) setIsPaused(true);
+  setCarouselIndex(target);
+  const container = gammesCarouselRef.current;
+  if (!container) return;
+  const slideEl = gammeSlideRefs.current[target];
+  const gap = windowWidth < 640 ? 12 : 24;
+  const slideWidth = slideEl ? slideEl.clientWidth + gap : container.clientWidth;
+  container.scrollTo({ left: target * slideWidth, behavior: "smooth" });
+};
+
+useEffect(() => {
+  const container = gammesCarouselRef.current;
+  if (!container || gammes.length === 0 || typeof IntersectionObserver === "undefined") return;
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          const idx = Number((entry.target as HTMLElement).dataset.slideIndex);
+          if (!Number.isNaN(idx)) {
+            setCarouselIndex(idx);
+          }
+          break;
+        }
+      }
+    },
+    { root: container, threshold: 0.6 }
+  );
+
+  gammeSlideRefs.current.forEach((el) => {
+    if (el) observer.observe(el);
+  });
+
+  return () => observer.disconnect();
+}, [gammes.length]);
 
 useEffect(() => {
   const pauseCarouselOnScroll = () => setHasUserScrolled(true);
@@ -560,11 +601,11 @@ useEffect(() => {
   if (gammes.length <= 1 || isPaused || hasUserScrolled) return;
 
   const timer = setInterval(() => {
-    setCarouselIndex((prev) => (prev + 1) % gammes.length);
+    scrollToGamme(carouselIndex + 1, false);
   }, 3500);
 
   return () => clearInterval(timer);
-}, [gammes.length, hasUserScrolled, isPaused]);
+}, [carouselIndex, gammes.length, hasUserScrolled, isPaused]);
 
 
 
@@ -575,7 +616,7 @@ useEffect(() => {
         {/* HERO SLIDER FULL WIDTH — sans animation d'opacité pour ne pas retarder le LCP */}
         <section className="relative overflow-hidden">
           <div className="relative h-[450px] sm:h-[530px] md:h-[650px] bg-muted/20">
-            {slidesLoading ? (
+            {slidesLoading && heroSlides.length === 0 ? (
               <div className="absolute inset-0 flex items-center justify-center bg-muted/30">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
               </div>
@@ -777,29 +818,7 @@ useEffect(() => {
 {gammes.length > 0 && (() => {
   const itemsPerPage = windowWidth < 640 ? 2 : windowWidth < 1024 ? 3 : 5;
   const canScroll = gammes.length > itemsPerPage;
-
-  // Fenêtre glissante circulaire : avance d'1 item à la fois
-  const visibleGammes = Array.from({ length: Math.min(itemsPerPage, gammes.length) }, (_, i) =>
-    gammes[(carouselIndex + i) % gammes.length]
-  );
-
-  const goToIndex = (idx: number) => {
-    setIsPaused(true);
-    setCarouselIndex(((idx % gammes.length) + gammes.length) % gammes.length);
-  };
-
-  const handleDragEnd = (_: any, info: { offset: { x: number }; velocity: { x: number } }) => {
-    const swipeThreshold = 50;
-    const { offset, velocity } = info;
-
-    if (offset.x < -swipeThreshold || velocity.x < -500) {
-      goToIndex(carouselIndex + 1);
-    } else if (offset.x > swipeThreshold || velocity.x > 500) {
-      goToIndex(carouselIndex - 1);
-    } else {
-      setIsPaused(false);
-    }
-  };
+  const goToIndex = (idx: number) => scrollToGamme(idx, true);
 
 return (
   <m.section
@@ -807,90 +826,79 @@ return (
     className="py-3 md:py-5 bg-background border-b border-border"
   >
     <div className="max-w-7xl mx-auto px-4">
-      {/* Carrousel */}
+      {/* Carrousel natif CSS scroll-snap */}
       <div
-        className="relative overflow-hidden"
+        className="relative"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
-        <AnimatePresence mode="popLayout">
-          <m.div
-            key="gammes-carousel"
-            initial={{ opacity: 0, x: 24 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -24 }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
-            drag="x"
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.15}
-            onDragStart={() => setIsPaused(true)}
-            onDragEnd={handleDragEnd}
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-6 lg:grid-cols-5 cursor-grab active:cursor-grabbing touch-pan-y"
-          >
-            {visibleGammes.map((g, i) => {
-              const handleNavigate = () => {
-                const matched = (products || []).filter(p => (p.gamme || '') === g.name);
-                if (matched.length === 1 && matched[0].slug) {
-                  navigate(`/produit/${matched[0].slug}`);
-                } else {
-                  navigate(`/boutique?gamme=${encodeURIComponent(g.name)}`);
-                }
-              };
+        <div
+          ref={gammesCarouselRef}
+          className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth overscroll-x-contain gap-3 sm:gap-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {gammes.map((g, idx) => {
+            const handleNavigate = () => {
+              const matched = (products || []).filter(p => (p.gamme || '') === g.name);
+              if (matched.length === 1 && matched[0].slug) {
+                navigate(`/produit/${matched[0].slug}`);
+              } else {
+                navigate(`/boutique?gamme=${encodeURIComponent(g.name)}`);
+              }
+            };
 
-              return (
-                <m.div
-                  key={g.id}
-                  whileHover={{ y: -4 }}
-                  transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                  className="w-full h-full flex flex-col select-none group"
-                >
-                  <button type="button" onClick={handleNavigate} aria-label={`Afficher la gamme ${seoHomeContent?.range_names?.[g.name] || g.name}`} className="w-full text-left rtl:text-right">
-                    <div className="w-full aspect-square relative overflow-hidden rounded-lg border border-border/70">
-                      {g.cover_image ? (
-                        <ResponsiveImage
-                          imagePath={g.cover_image}
-                          width={384}
-                          widths={[192, 384, 768]}
-                          sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
-                          alt=""
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 pointer-events-none"
-                          draggable={false}
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-muted flex items-center justify-center">
-                          <span className="text-[10px] text-muted-foreground text-center">Sans image</span>
-                        </div>
-                      )}
-                    </div>
-                  </button>
+            return (
+              <div
+                key={g.id}
+                ref={(el) => { gammeSlideRefs.current[idx] = el; }}
+                data-slide-index={idx}
+                className="snap-start shrink-0 w-[calc((100%-0.75rem)/2)] sm:w-[calc((100%-3rem)/3)] lg:w-[calc((100%-6rem)/5)] flex flex-col select-none group transition-transform duration-200 hover:-translate-y-1"
+              >
+                <button type="button" onClick={handleNavigate} aria-label={`Afficher la gamme ${seoHomeContent?.range_names?.[g.name] || g.name}`} className="w-full text-left rtl:text-right">
+                  <div className="w-full aspect-square relative overflow-hidden rounded-lg border border-border/70">
+                    {g.cover_image ? (
+                      <ResponsiveImage
+                        imagePath={g.cover_image}
+                        width={384}
+                        widths={[192, 384, 768]}
+                        sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
+                        alt=""
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 pointer-events-none"
+                        draggable={false}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-muted flex items-center justify-center">
+                        <span className="text-[10px] text-muted-foreground text-center">Sans image</span>
+                      </div>
+                    )}
+                  </div>
+                </button>
 
-                  <div className="pt-3 sm:pt-4 flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <span className="block w-6 h-[2px] bg-primary mb-1.5 sm:mb-2" />
-                      <button
-                        type="button"
-                        onClick={handleNavigate}
-                        className="text-xs sm:text-sm font-bold text-left rtl:text-right leading-tight line-clamp-2 group-hover:text-primary transition-colors"
-                      >
-                        {seoHomeContent?.range_names?.[g.name] || g.name}
-                      </button>
-                    </div>
-
+                <div className="pt-3 sm:pt-4 flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <span className="block w-6 h-[2px] bg-primary mb-1.5 sm:mb-2" />
                     <button
                       type="button"
                       onClick={handleNavigate}
-                      aria-label={`Découvrir ${seoHomeContent?.range_names?.[g.name] || g.name}`}
-                      className="shrink-0 w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-full border border-border text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary transition-all"
+                      className="text-xs sm:text-sm font-bold text-left rtl:text-right leading-tight line-clamp-2 group-hover:text-primary transition-colors"
                     >
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      {seoHomeContent?.range_names?.[g.name] || g.name}
                     </button>
                   </div>
-                </m.div>
-              );
-            })}
-          </m.div>
-        </AnimatePresence>
+
+                  <button
+                    type="button"
+                    onClick={handleNavigate}
+                    aria-label={`Découvrir ${seoHomeContent?.range_names?.[g.name] || g.name}`}
+                    className="shrink-0 w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-full border border-border text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary transition-all"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Flèches + Dots (PC et mobile) */}

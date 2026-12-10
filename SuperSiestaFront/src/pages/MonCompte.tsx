@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/apiClient";
 import { formatPrice } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
+import { getResponsiveImageUrl } from "@/utils/imageUtils";
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   en_attente: { label: "En attente", color: "bg-amber-100 text-amber-800" },
@@ -203,7 +204,7 @@ export default function MonCompte() {
                   <div className="border-t border-border p-4 space-y-2 bg-muted/30">
                     {orderItems[o.id].map((item) => (
                       <div key={item.id} className="flex gap-3">
-                        {item.product_image && <img src={item.product_image} alt="" className="w-12 h-12 rounded-lg object-cover" />}
+                        {item.product_image && <img src={getResponsiveImageUrl(item.product_image, 96)} alt="" width={48} height={48} loading="lazy" decoding="async" className="w-12 h-12 rounded-lg object-cover" />}
                         <div className="flex-1">
                           <p className="text-sm font-medium">{item.product_name}</p>
                           <p className="text-xs text-muted-foreground">Taille {item.size_label} × {item.quantity}</p>

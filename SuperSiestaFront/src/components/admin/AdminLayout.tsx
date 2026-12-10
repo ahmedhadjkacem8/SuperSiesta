@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/hooks/useAuthSecure";
 import { LayoutDashboard, Package, Users, UserPlus, Bike, FileText, Receipt, Wallet, LogOut, PenSquare, Image, Newspaper, MapPin, ShoppingCart, SlidersHorizontal, Layers, Truck, Settings, Bell, Info, Mail, Shield, TrendingUp, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,6 @@ import { api } from "@/lib/apiClient";
 import { toast } from "sonner";
 import AdminNotificationsPanel from "./AdminNotificationsPanel";
 import MetaApiTesterModal from "./MetaApiTesterModal";
-import logo from "@/assets/logo.png";
 
 const navGroups = [
   {
@@ -72,7 +71,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       <aside className="w-[230px] bg-background border-r border-border/40 flex flex-col shrink-0 hidden md:flex overflow-visible shadow-[4px_0_24px_-12px_rgba(0,0,0,0.1)] z-40">
         <div className="p-5 border-b border-border/40 flex items-center relative min-h-[85px]">
           <Link to="/admin" aria-label="Tableau de bord d’administration Super Siesta" className="absolute inset-0 flex items-center justify-center group pointer-events-auto">
-            <img src={logo} alt="Super Siesta Logo" className="w-20 h-auto object-contain drop-shadow-md group-hover:scale-105 transition-transform" />
+            <img src="/images/logo.webp" alt="Super Siesta Logo" width={305} height={184} className="w-20 h-auto object-contain drop-shadow-md group-hover:scale-105 transition-transform" />
           </Link>
           <div className="ml-auto relative z-10 pointer-events-auto">
             <AdminNotificationsPanel />
@@ -103,7 +102,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
       <header className="md:hidden fixed top-0 left-0 right-0 z-50 bg-background border-b border-border/40 px-4 py-3 flex items-center justify-between shadow-sm">
         <Link to="/" aria-label="Accueil Super Siesta" className="flex items-center gap-2">
-          <img src={logo} alt="Logo" className="w-7 h-auto object-contain drop-shadow-sm" />
+          <img src="/images/logo.webp" alt="Logo" width={305} height={184} className="w-7 h-auto object-contain drop-shadow-sm" />
           <span className="text-lg font-black bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">SS</span>
         </Link>
         <nav aria-label="Navigation mobile d’administration" className="flex gap-1 overflow-x-auto">

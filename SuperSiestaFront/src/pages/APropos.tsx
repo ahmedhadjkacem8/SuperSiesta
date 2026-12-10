@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { api } from "@/lib/apiClient";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import LucideIcon from "@/components/common/LucideIcon";
 
@@ -45,32 +45,32 @@ export default function APropos() {
                 <div className="max-w-7xl mx-auto px-4 relative z-10">
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
                     <div className="text-center lg:text-left">
-                      <motion.span 
+                      <m.span 
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         className="text-xs font-bold text-primary uppercase tracking-[0.3em] bg-primary/10 px-4 py-1.5 rounded-full"
                       >
                         {section.subtitle || "À Propos"}
-                      </motion.span>
-                      <motion.h1 
+                      </m.span>
+                      <m.h1 
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.1 }}
                         className="text-5xl md:text-7xl font-black mt-6 mb-8 tracking-tighter"
                       >
                         {section.title}
-                      </motion.h1>
-                      <motion.p 
+                      </m.h1>
+                      <m.p 
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.2 }}
                         className="text-xl text-muted-foreground max-w-2xl mx-auto lg:mx-0 leading-relaxed"
                       >
                         {section.description}
-                      </motion.p>
+                      </m.p>
                     </div>
                     {section.image_url && (
-                      <motion.div
+                      <m.div
                         initial={{ opacity: 0, scale: 0.8, rotate: -5 }}
                         animate={{ opacity: 1, scale: 1, rotate: 0 }}
                         transition={{ duration: 0.8, ease: "easeOut" }}
@@ -89,7 +89,7 @@ export default function APropos() {
                           loading="eager"
                           fetchPriority="high"
                         />
-                      </motion.div>
+                      </m.div>
                     )}
                   </div>
                 </div>
@@ -100,7 +100,7 @@ export default function APropos() {
           return (
             <section key={section.id} className="max-w-7xl mx-auto px-4 py-20 md:py-32">
               <div className={`grid grid-cols-1 md:grid-cols-2 gap-16 items-center ${idx % 2 === 0 ? '' : 'md:flex-row-reverse'}`}>
-                <motion.div 
+                <m.div 
                    initial={{ opacity: 0, x: idx % 2 === 0 ? -30 : 30 }}
                    whileInView={{ opacity: 1, x: 0 }}
                    viewport={{ once: true }}
@@ -113,8 +113,8 @@ export default function APropos() {
                   <div className="space-y-6 text-muted-foreground text-lg leading-relaxed whitespace-pre-line">
                     {section.description}
                   </div>
-                </motion.div>
-                <motion.div 
+                </m.div>
+                <m.div 
                    initial={{ opacity: 0, scale: 0.9 }}
                    whileInView={{ opacity: 1, scale: 1 }}
                    viewport={{ once: true }}
@@ -133,7 +133,7 @@ export default function APropos() {
                       intrinsicHeight={800}
                     />
                   </div>
-                </motion.div>
+                </m.div>
               </div>
             </section>
           );
@@ -149,7 +149,7 @@ export default function APropos() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
                   {section.items?.map((item: any, i: number) => (
-                    <motion.div 
+                    <m.div 
                       key={i} 
                       initial={{ opacity: 0, y: 20 }}
                       whileInView={{ opacity: 1, y: 0 }}
@@ -162,7 +162,7 @@ export default function APropos() {
                       </div>
                       <h3 className="text-xl font-black mb-4">{item.title}</h3>
                       <p className="text-muted-foreground leading-relaxed">{item.desc}</p>
-                    </motion.div>
+                    </m.div>
                   ))}
                 </div>
               </div>
@@ -184,7 +184,7 @@ export default function APropos() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
                 {section.items?.map((item: any, i: number) => (
-                  <motion.div 
+                  <m.div 
                     key={i} 
                     initial={{ opacity: 0, scale: 0.5 }}
                     whileInView={{ opacity: 1, scale: 1 }}
@@ -194,7 +194,7 @@ export default function APropos() {
                   >
                     <p className="text-6xl font-black text-primary group-hover:text-white transition-colors mb-2 tracking-tighter">{item.num}</p>
                     <p className="text-sm font-black text-muted-foreground uppercase tracking-widest group-hover:text-white/80 transition-colors">{item.label}</p>
-                  </motion.div>
+                  </m.div>
                 ))}
               </div>
             </section>
