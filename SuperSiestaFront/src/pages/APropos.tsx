@@ -1,9 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { HelpCircle, Loader2 } from "lucide-react";
-import dynamicIconImports from "lucide-react/dynamicIconImports";
+import { Loader2 } from "lucide-react";
 import { api } from "@/lib/apiClient";
 import { motion } from "framer-motion";
 import ResponsiveImage from "@/components/ResponsiveImage";
+import LucideIcon from "@/components/common/LucideIcon";
 
 interface AboutSection {
   id: number;
@@ -16,24 +15,8 @@ interface AboutSection {
   sort_order: number;
 }
 
-function isLucideIconName(name: string): name is keyof typeof dynamicIconImports {
-  return Object.prototype.hasOwnProperty.call(dynamicIconImports, name);
-}
-
 function IconLoader({ name, className }: { name: string; className?: string }) {
-  const iconKey = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-  const Icon = useMemo(
-    () => isLucideIconName(iconKey) ? lazy(dynamicIconImports[iconKey]) : null,
-    [iconKey],
-  );
-
-  if (!Icon) return <HelpCircle className={className} />;
-
-  return (
-    <Suspense fallback={<HelpCircle className={className} />}>
-      <Icon className={className} />
-    </Suspense>
-  );
+  return <LucideIcon name={name} className={className} />;
 }
 
 import { useAboutSections } from "@/hooks/useAboutSections";

@@ -82,6 +82,7 @@ export default function GammeDetail() {
                 <video
                   src={getImageUrl(gamme.video_url)}
                   controls
+                  preload="none"
                   className="w-full h-full object-cover"
                   poster=""
                 />

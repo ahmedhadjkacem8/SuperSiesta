@@ -993,7 +993,7 @@ export default function AdminBonLivraison() {
 
                       <div className="signature-section">
                         <div className="signature-container">
-                          <img src="/images/signature.png" alt="Signature" />
+                          <img src="/images/signature.webp" alt="Signature" />
                         </div>
                       </div>
                     </div>

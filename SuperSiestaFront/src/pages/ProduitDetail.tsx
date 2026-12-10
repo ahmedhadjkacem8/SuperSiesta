@@ -46,12 +46,22 @@ function LazyGammeModel({
   alt: string;
   viewInAR: string;
 }) {
-  const { ref, isLoaded, hasError, setHasError } = useLazyModelViewer();
+  const { ref, isLoaded, isLoading, hasError, loadViewer, setHasError } = useLazyModelViewer(false);
 
   return (
-    <div ref={ref} className="bg-white border border-border rounded-2xl shadow-lg overflow-hidden h-80 flex items-center justify-center">
+    <div ref={ref} className="relative bg-white border border-border rounded-2xl shadow-lg overflow-hidden h-80 flex items-center justify-center">
       {!isLoaded || hasError ? (
-        <ImageWithEmptyState src={poster} alt={alt} width={800} height={600} className="h-full w-full object-contain" />
+        <div className="relative h-full w-full">
+          <ImageWithEmptyState src={poster} alt={alt} width={800} height={600} className="h-full w-full object-contain" />
+          <button
+            type="button"
+            onClick={loadViewer}
+            disabled={isLoading}
+            className="absolute bottom-4 left-1/2 -translate-x-1/2 min-h-[44px] bg-primary text-primary-foreground px-4 py-2 rounded-2xl font-black text-xs shadow-lg hover:bg-primary/90 transition-all"
+          >
+            {isLoading ? "Chargement 3D..." : "Afficher en 3D"}
+          </button>
+        </div>
       ) : (
         <model-viewer
           src={src}

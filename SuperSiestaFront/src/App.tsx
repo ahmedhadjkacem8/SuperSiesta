@@ -13,7 +13,8 @@ import CartDrawer from "@/components/CartDrawer";
 import ProtectedRoute from "@/components/admin/ProtectedRoute";
 import BoutiqueSkeleton from "./pages/BoutiqueSkeleton";
 import React, { lazy, Suspense } from "react";
-import Index from "./pages/Index";
+
+const Index = lazy(() => import("./pages/Index"));
 
 const Boutique = lazy(() => import("./pages/Boutique"));
 const ProduitDetail = lazy(() => import("./pages/ProduitDetail"));

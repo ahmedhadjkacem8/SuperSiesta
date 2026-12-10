@@ -33,7 +33,7 @@ export default function ThreeDShowcase({
   features = []
 }: ThreeDShowcaseProps) {
   const { lang } = useLanguage();
-  const { ref, isLoaded, hasError, setHasError } = useLazyModelViewer();
+  const { ref, isLoaded, hasError, setHasError } = useLazyModelViewer(true);
 
   const positions = [
     "top-[-5%] left-[10%]",

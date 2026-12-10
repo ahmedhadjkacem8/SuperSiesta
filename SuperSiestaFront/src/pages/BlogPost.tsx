@@ -45,7 +45,7 @@ function BlogPostVideo({ slug, title, imageUrl }: {
           controlsList="nodownload"
           disablePictureInPicture
           playsInline
-          preload="metadata"
+          preload="none"
           onContextMenu={(event) => event.preventDefault()}
           onError={() => setLoadError(true)}
           className="w-full max-h-[70vh] object-contain"
