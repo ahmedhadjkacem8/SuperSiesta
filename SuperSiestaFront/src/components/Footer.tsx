@@ -29,7 +29,7 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 py-14 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
         <div className="md:col-span-1">
           <div className="flex items-center gap-2 mb-4">
-            <img src="/images/logo.png" alt="Super Siesta" width={305} height={184} className="h-10 w-[66.3px]" />
+            <img src="/images/logo.webp" alt="Super Siesta" width={305} height={184} className="h-10 w-[66.3px]" />
           </div>
           <p className="text-sm text-background/70 leading-relaxed">
             {settings.footer_description || `${t.footer.tagline} ${t.footer.taglineSub}`}

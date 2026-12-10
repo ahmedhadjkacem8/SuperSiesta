@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useLayoutEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
-import { motion, AnimatePresence, type Variants } from "framer-motion";
+import { m, AnimatePresence, type Variants } from "framer-motion";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import { getResponsiveImageSrcSet, getResponsiveImageUrl } from "@/utils/imageUtils";
 import { useLanguage } from "@/context/LanguageContext";
@@ -159,7 +159,7 @@ export default function HeroSlider({ slides }: HeroSliderProps) {
 return (
   <section className="relative overflow-hidden h-[450px] sm:h-[530px] md:h-[650px] w-full">
     {slides.map((imageSlide, index) => (
-      <motion.div
+      <m.div
         key={`${imageSlide.id}-image`}
         initial={false}
         animate={{
@@ -196,15 +196,15 @@ return (
             decoding="async"
           />
         </picture>
-      </motion.div>
+      </m.div>
     ))}
 
     <AnimatePresence initial={false} custom={direction}>
-      <motion.div
+      <m.div
         key={current}
         custom={direction}
         variants={variants}
-        initial="enter"
+        initial={current === 0 ? false : "enter"}
         animate="center"
         exit="exit"
         className="absolute inset-0 z-10 w-full h-full"
@@ -217,48 +217,48 @@ return (
             <div className="max-w-xl md:max-w-3xl">
 
               {slide.title && (
-                <motion.h2
+                <m.h2
                   custom={1}
                   variants={textVariants}
-                  initial="hidden"
+                  initial={current === 0 ? false : "hidden"}
                   animate="visible"
                   className="text-2xl sm:text-4xl md:text-7xl font-black text-white leading-[1.15] sm:leading-[1.1] mb-3 sm:mb-6 drop-shadow-2xl"
                 >
                   {slide.title}
-                </motion.h2>
+                </m.h2>
               )}
 
               {slide.subtitle && (
-                <motion.p
+                <m.p
                   custom={2}
                   variants={textVariants}
-                  initial="hidden"
+                  initial={current === 0 ? false : "hidden"}
                   animate="visible"
                   className="text-white/80 mb-5 sm:mb-10 max-w-sm sm:max-w-lg text-sm sm:text-base md:text-xl leading-relaxed font-medium drop-shadow-lg line-clamp-3 sm:line-clamp-none"
                 >
                   {slide.subtitle}
-                </motion.p>
+                </m.p>
               )}
 
               {slide.cta_text && slide.cta_link && (
-                <motion.button
+                <m.button
                   custom={3}
                   variants={textVariants}
-                  initial="hidden"
+                  initial={current === 0 ? false : "hidden"}
                   animate="visible"
                   whileHover={{ scale: 1.05, x: isRTL ? -5 : 5 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => navigate(slide.cta_link!)}
-                  className="group bg-white text-black font-black px-6 py-3.5 sm:px-10 sm:py-5 rounded-xl sm:rounded-2xl hover:bg-primary hover:text-primary-foreground transition-all duration-300 shadow-2xl flex items-center gap-2 sm:gap-3 text-xs sm:text-sm md:text-base w-fit"
+                  className="group bg-white text-black font-black px-6 py-3.5 sm:px-10 sm:py-5 rounded-xl sm:rounded-2xl hover:bg-primary hover:text-primary-foreground transition-all duration-300 shadow-2xl flex items-center gap-2 sm:gap-3 text-xs sm:text-sm md:text-base w-fit min-h-[44px]"
                 >
                   {translateCta(slide.cta_text, lang)}
                   <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 rtl:rotate-180 transition-transform shrink-0" />
-                </motion.button>
+                </m.button>
               )}
             </div>
           </div>
         </div>
-      </motion.div>
+      </m.div>
     </AnimatePresence>
 
     {/* Navigation Controls */}
@@ -283,24 +283,24 @@ return (
 
         {/* Arrows (desktop/tablette uniquement) */}
         <div className="hidden sm:flex gap-4" dir="ltr">
-          <motion.button
+          <m.button
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             onClick={isRTL ? next : prev}
             aria-label={isRTL ? "Diapositive suivante" : "Diapositive précédente"}
-            className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 md:p-4 hover:bg-white/20 transition-all text-white"
+            className="min-h-11 min-w-11 flex items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 md:p-4 hover:bg-white/20 transition-all text-white"
           >
             <ChevronLeft className="w-5 h-5 md:w-6 md:h-6" />
-          </motion.button>
-          <motion.button
+          </m.button>
+          <m.button
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             onClick={isRTL ? prev : next}
             aria-label={isRTL ? "Diapositive précédente" : "Diapositive suivante"}
-            className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 md:p-4 hover:bg-white/20 transition-all text-white"
+            className="min-h-11 min-w-11 flex items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 md:p-4 hover:bg-white/20 transition-all text-white"
           >
             <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
-          </motion.button>
+          </m.button>
         </div>
       </div>
     )}

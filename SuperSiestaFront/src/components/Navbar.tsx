@@ -53,7 +53,7 @@ export default function Navbar() {
         {/* Logo */}
         <button onClick={() => navigate("/")} aria-label="Accueil Super Siesta" className="flex min-h-11 items-center gap-2">
           <img 
-            src="/images/logo.png" 
+            src="/images/logo.webp" 
             alt="Siesta Officiel" 
             width={305}
             height={184}

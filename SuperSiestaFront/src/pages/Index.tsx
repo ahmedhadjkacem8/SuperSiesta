@@ -6,10 +6,11 @@ import {
   ChevronLeft
 } from "lucide-react";
 import { toast } from "sonner";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { useProducts, useCategories, Product } from "@/hooks/useProducts";
 import ProductCard from "@/components/ProductCard";
-import OrderModal, { OrderSizeGroup } from "@/components/OrderModal";
+import type { OrderSizeGroup } from "@/components/OrderModal";
+const OrderModal = lazy(() => import("@/components/OrderModal"));
 import HeroSlider from "@/components/HeroSlider";
 import { api } from "@/lib/apiClient";
 
@@ -223,51 +224,51 @@ function HomeSeoTextBlock({ block, variant }: { block: HomeSeoBlock; variant: Ho
 
   if (variant === "brand") {
     return (
-      <motion.section {...seoFadeInUp} className="bg-background py-2 md:py-3">
+      <m.section {...seoFadeInUp} className="bg-background py-2 md:py-3">
         <div className="mx-auto max-w-7xl px-4">
           <div className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/15 via-card to-primary/5 p-4 shadow-lg shadow-primary/5 sm:p-5">
             <div aria-hidden="true" className="pointer-events-none absolute -top-16 h-36 w-36 rounded-full bg-primary/20 blur-3xl ltr:-right-10 rtl:-left-10" />
             {content}
           </div>
         </div>
-      </motion.section>
+      </m.section>
     );
   }
 
   if (variant === "guide") {
     return (
-      <motion.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
+      <m.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
         <div className="mx-auto max-w-7xl px-4">
           <div className="relative overflow-hidden rounded-2xl border border-primary/15 bg-card p-4 shadow-sm sm:p-5">
             <div aria-hidden="true" className="absolute inset-y-3 w-1 rounded-full bg-primary/50 ltr:left-0 rtl:right-0" />
             {content}
           </div>
         </div>
-      </motion.section>
+      </m.section>
     );
   }
 
   if (variant === "prices") {
     return (
-      <motion.section {...seoFadeInUp} className="bg-background py-2 md:py-3">
+      <m.section {...seoFadeInUp} className="bg-background py-2 md:py-3">
         <div className="mx-auto max-w-7xl px-4">
           <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-card p-4 shadow-sm sm:p-5">
             <div aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-primary/40 sm:inset-x-5" />
             {content}
           </div>
         </div>
-      </motion.section>
+      </m.section>
     );
   }
 
   return (
-    <motion.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
+    <m.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
       <div className="mx-auto max-w-7xl px-4">
         <div className="rounded-2xl border border-dashed border-primary/30 bg-card p-4 shadow-sm sm:p-5">
           {content}
         </div>
       </div>
-    </motion.section>
+    </m.section>
   );
 }
 
@@ -571,23 +572,18 @@ useEffect(() => {
   return (
     <main className="overflow-hidden">
       <div className="relative">
-        {/* HERO SLIDER FULL WIDTH */}
-        <motion.section
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 1 }}
-          className="relative overflow-hidden"
-        >
-          <div className="relative min-h-[400px] md:min-h-[600px] bg-muted/20">
+        {/* HERO SLIDER FULL WIDTH — sans animation d'opacité pour ne pas retarder le LCP */}
+        <section className="relative overflow-hidden">
+          <div className="relative h-[450px] sm:h-[530px] md:h-[650px] bg-muted/20">
             {slidesLoading ? (
-              <div className="absolute inset-0 flex items-center justify-center">
+              <div className="absolute inset-0 flex items-center justify-center bg-muted/30">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
               </div>
             ) : (
               <HeroSlider slides={heroSlides} />
             )}
           </div>
-        </motion.section>
+        </section>
 
         {/* FLOAT CARD FAVORITES OVER HERO */}
 {favoritePosts.length > 0 && (() => {
@@ -608,7 +604,7 @@ useEffect(() => {
   return (
     <div className="relative z-20 mx-auto -mt-6 max-w-9xl px-2 pb-4 md:absolute md:inset-x-0 md:bottom-8 md:mt-0 md:px-2 md:pb-0 md:pointer-events-none">
       <div className="flex justify-center pr-0 md:justify-end md:pr-10">
-      <motion.div
+      <m.div
             initial={{ opacity: 0, y: 50 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3, duration: 0.8 }}
@@ -625,7 +621,7 @@ useEffect(() => {
             </div>
             {/* Articles actifs (fenêtre de 1 sur mobile, 3 sur desktop) */}
             <AnimatePresence mode="wait">
-              <motion.div
+              <m.div
                 key={blogPageIndex}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -670,7 +666,7 @@ useEffect(() => {
                     <ArrowRight className="w-3.5 h-3.5 text-muted-foreground/40 group-hover:text-primary group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 rtl:rotate-180 transition-all shrink-0" />
                   </Link>
                 ))}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
 
             {/* Bande de miniatures = TOUS les articles */}
@@ -715,7 +711,7 @@ useEffect(() => {
             >
               {t.home.viewAllArticles} <ArrowRight className="w-3 h-3 rtl:rotate-180" />
             </Link>
-          </motion.div>
+          </m.div>
         </div>
       </div>
     );
@@ -739,32 +735,30 @@ useEffect(() => {
         </div>
       </section>
       {/* CHOISISSEZ VOTRE MATELAS */}
-      <motion.section
+      <m.section
         {...fadeInUp}
         className="bg-muted/30 py-3 md:py-5"
       >
         <div className="max-w-7xl mx-auto px-4">
-          <motion.div
+          <m.div
             {...fadeInUp}
             className="text-center mb-8 sm:mb-12"
           >
             <span className="text-xs font-bold text-primary uppercase tracking-widest">{t.home.ourRanges}</span>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black mt-1">{t.home.chooseYourMattress}</h2>
             <p className="text-muted-foreground text-sm mt-1">{t.home.chooseYourMattressSub}</p>
-          </motion.div>
+          </m.div>
 
           {productsLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="w-10 h-10 animate-spin text-primary" /></div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="h-[340px] sm:h-[400px] rounded-2xl bg-muted/50 animate-pulse" />
+              ))}
+            </div>
           ) : (
-            <motion.div
-              variants={staggerContainer}
-              initial="initial"
-              whileInView="whileInView"
-              viewport={{ once: true }}
-              className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6"
-            >
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
               {(products || []).filter(p => p.sizes && p.sizes.length > 0).map((p) => (
-                <motion.div key={p.id} variants={fadeInUp}>
+                <div key={p.id}>
                   <ProductCard
                     product={withDisplayGamme(p)}
                     onSelectGroup={(group) => {
@@ -773,12 +767,12 @@ useEffect(() => {
                       setModalOpen(true);
                     }}
                   />
-                </motion.div>
+                </div>
               ))}
-            </motion.div>
+            </div>
           )}
         </div>
-      </motion.section>
+      </m.section>
 {/* GAMMES EDITORIAL CAROUSEL */}
 {gammes.length > 0 && (() => {
   const itemsPerPage = windowWidth < 640 ? 2 : windowWidth < 1024 ? 3 : 5;
@@ -808,7 +802,7 @@ useEffect(() => {
   };
 
 return (
-  <motion.section
+  <m.section
     {...fadeInUp}
     className="py-3 md:py-5 bg-background border-b border-border"
   >
@@ -820,7 +814,7 @@ return (
         onMouseLeave={() => setIsPaused(false)}
       >
         <AnimatePresence mode="popLayout">
-          <motion.div
+          <m.div
             key="gammes-carousel"
             initial={{ opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
@@ -844,7 +838,7 @@ return (
               };
 
               return (
-                <motion.div
+                <m.div
                   key={g.id}
                   whileHover={{ y: -4 }}
                   transition={{ type: "spring", stiffness: 300, damping: 20 }}
@@ -892,10 +886,10 @@ return (
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                </motion.div>
+                </m.div>
               );
             })}
-          </motion.div>
+          </m.div>
         </AnimatePresence>
       </div>
 
@@ -938,12 +932,12 @@ return (
         </div>
       )}
     </div>
-  </motion.section>
+  </m.section>
 );
 })()}
 
       {trustBadges.length > 0 && (
-        <motion.section
+        <m.section
           variants={staggerContainer}
           initial="initial"
           whileInView="whileInView"
@@ -952,7 +946,7 @@ return (
         >
           <div className="max-w-7xl mx-auto px-4 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
             {trustBadges.map(({ icon, title, sub }, i) => (
-              <motion.div
+              <m.div
                 key={i}
                 variants={fadeInUp}
                 className="flex flex-col items-center gap-3"
@@ -962,17 +956,17 @@ return (
                 </div>
                 <p className="font-bold text-sm tracking-tight">{title}</p>
                 <p className="text-xs opacity-80">{sub}</p>
-              </motion.div>
+              </m.div>
             ))}
           </div>
-        </motion.section>
+        </m.section>
       )}
 
       {/* SEO 3 — MARQUE */}
       {seoHomeContent && <HomeSeoTextBlock block={seoHomeContent.blocks.brand} variant="brand" />}
 
       {/* DIMENSION GUIDE */}
-      <motion.section
+      <m.section
         {...fadeInUp}
         className="max-w-7xl mx-auto px-4 py-3 md:py-5"
       >
@@ -982,8 +976,7 @@ return (
           <p className="text-muted-foreground text-sm">{t.home.chooseDimensionSub}</p>
         </div>
         <div className="max-w-4xl mx-auto">
-          <motion.div
-            layout
+          <div
             className={`grid grid-cols-3 ${
               showAllDimensions 
                 ? 'sm:grid-cols-6 md:grid-cols-8' 
@@ -993,25 +986,18 @@ return (
                 : 'sm:grid-cols-6'
             } gap-3`}
           >
-            <AnimatePresence>
-              {visibleDimensions.map((d, index) => {
+              {visibleDimensions.map((d) => {
                 const available = allDimensions.includes(d);
                 const isStandard = standardDimensionLabels.includes(d);
                 return (
-                  <motion.button
+                  <button
                     key={d}
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.8 }}
-                    transition={{ delay: index * 0.05 }}
                     onClick={() => {
                       sessionStorage.setItem("selectedDimension", d);
                       navigate(`/boutique?dimension=${encodeURIComponent(d)}`);
                     }}
                     disabled={!available}
-                    whileHover={available ? { scale: 1.05, y: -2 } : {}}
-                    whileTap={available ? { scale: 0.95 } : {}}
-                    className={`relative py-5 px-2 rounded-2xl border-2 text-center font-bold text-sm transition-all overflow-hidden ${available
+                    className={`relative py-5 px-2 rounded-2xl border-2 text-center font-bold text-sm transition-transform duration-200 overflow-hidden ${available
                       ? isStandard
                         ? "border-primary bg-primary/5 hover:bg-primary hover:text-primary-foreground hover:border-primary hover:shadow-lg"
                         : "border-amber-200 bg-amber-50/30 hover:bg-amber-100 hover:border-amber-400"
@@ -1034,11 +1020,10 @@ return (
                         {(products || []).filter(p => p.sizes.some(s => s.label === d)).length} {t.home.models}
                       </span>
                     )}
-                  </motion.button>
+                  </button>
                 );
               })}
-            </AnimatePresence>
-          </motion.div>
+          </div>
           {finalExtra.length > 0 && (
             <div className="text-center mt-4">
               <button
@@ -1051,7 +1036,7 @@ return (
             </div>
           )}
         </div>
-      </motion.section>
+      </m.section>
 
 
 
@@ -1059,7 +1044,7 @@ return (
       <LazyThreeDShowcase features={trustBadges} />
 
       {/* COLLECTIONS */}
-      <motion.section
+      <m.section
         {...fadeInUp}
         className="max-w-7xl mx-auto px-4 pb-8"
       >
@@ -1068,7 +1053,7 @@ return (
           <h2 className="text-2xl md:text-3xl font-black mt-1 mb-2">{t.home.ourCollections}</h2>
         </div>
         <div className="relative group/carousel">
-          <motion.div
+          <m.div
             ref={collectionsRef}
             onScroll={handleCollectionsScroll}
             variants={staggerContainer}
@@ -1088,7 +1073,7 @@ return (
             }
           >
             {categories.length > 0 ? categories.map((c) => (
-              <motion.button
+              <m.button
                 key={c.id}
                 variants={fadeInUp}
                 whileHover={{ y: -5, scale: 1.02 }}
@@ -1118,11 +1103,11 @@ return (
                 )}
                 <h3 className="font-black text-base capitalize relative z-10">{c.label}</h3>
                 <p className="text-xs opacity-70 relative z-10 max-w-[180px] line-clamp-1">{c.description}</p>
-              </motion.button>
+              </m.button>
             )) : (
               <div className="col-span-full text-center py-6 text-muted-foreground w-full">Aucune collection disponible</div>
             )}
-          </motion.div>
+          </m.div>
 
           {/* Dots Pagination - Seulement pour ce qui dépasse les 5 premiers */}
           {categories.length > 5 && (
@@ -1148,7 +1133,7 @@ return (
             </div>
           )}
         </div>
-      </motion.section>
+      </m.section>
 
       {/* SEO 2 — GUIDE */}
       {seoHomeContent && <HomeSeoTextBlock block={seoHomeContent.blocks.guide} variant="guide" />}
@@ -1156,7 +1141,7 @@ return (
       {/* BEST SELLERS */}
       <section className="bg-muted/50 py-3 md:py-5">
         <div className="max-w-7xl mx-auto px-4">
-          <motion.div
+          <m.div
             {...fadeInUp}
             className="flex items-center justify-between mb-8 sm:mb-12"
           >
@@ -1167,19 +1152,17 @@ return (
             <Link to="/boutique" className="flex items-center gap-1 text-sm font-bold text-primary hover:underline">
               {t.home.viewAll} <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </Link>
-          </motion.div>
+          </m.div>
           {productsLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="w-10 h-10 animate-spin text-primary" /></div>
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="h-[340px] sm:h-[400px] rounded-2xl bg-muted/50 animate-pulse" />
+              ))}
+            </div>
           ) : (
-            <motion.div
-              variants={staggerContainer}
-              initial="initial"
-              whileInView="whileInView"
-              viewport={{ once: true }}
-              className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8"
-            >
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8">
               {allProducts.map((p) => (
-                <motion.div key={p.id} variants={fadeInUp}>
+                <div key={p.id}>
                   <ProductCard
                     product={withDisplayGamme(p)}
                     verticalPlaceButtons
@@ -1194,9 +1177,9 @@ return (
                       setModalOpen(true);
                     }}
                   />
-                </motion.div>
+                </div>
               ))}
-            </motion.div>
+            </div>
           )}
         </div>
       </section>
@@ -1207,7 +1190,7 @@ return (
 
           {/* SEO 5 — MEDICO */}
           {seoHomeContent.blocks.medico && (
-            <motion.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
+            <m.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
               <div className="mx-auto max-w-7xl px-4">
                 <div className="relative grid grid-cols-1 items-center gap-2 md:grid-cols-12 md:gap-0">
                   {medicoProduct?.image && (
@@ -1243,26 +1226,28 @@ return (
                   </div>
                 </div>
               </div>
-            </motion.section>
+            </m.section>
           )}
         </>
       )}
       {modalProduct && (
-        <OrderModal
-          product={modalProduct}
-          open={modalOpen}
-          onOpenChange={setModalOpen}
-          sizeGroup={modalGroup}
-        />
+        <Suspense fallback={null}>
+          <OrderModal
+            product={modalProduct}
+            open={modalOpen}
+            onOpenChange={setModalOpen}
+            sizeGroup={modalGroup}
+          />
+        </Suspense>
       )}
       {/* PROMO BANNER CAROUSEL */}
-      <motion.section
+      <m.section
         {...fadeInUp}
         className="max-w-7xl mx-auto px-4 py-10 md:py-16"
       >
         <div className="relative overflow-hidden rounded-[1.5rem] md:rounded-[2rem] bg-secondary text-secondary-foreground shadow-2xl shadow-secondary/20">
           <AnimatePresence mode="wait">
-            <motion.div
+            <m.div
               key={promoIndex}
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
@@ -1285,31 +1270,31 @@ return (
 
               {/* Text content */}
               <div className="relative z-10 flex-1 w-full">
-                <motion.span
+                <m.span
                   initial={{ x: -20, opacity: 0 }}
                   whileInView={{ x: 0, opacity: 1 }}
                   className="inline-block bg-primary text-primary-foreground text-[10px] sm:text-xs font-black px-3 sm:px-4 py-1 sm:py-1.5 rounded-full uppercase tracking-widest"
                 >
                   {translatePromoField(promoCardsList[promoIndex]?.badge || "OFFRE LIMITÉE", 'badge')}
-                </motion.span>
+                </m.span>
                 <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mt-4 mb-3 leading-tight">
                   {translatePromoField(promoCardsList[promoIndex]?.title, 'title')}
                 </h2>
                 <p className="text-secondary-foreground/80 mb-6 text-sm sm:text-base lg:text-lg max-w-lg leading-relaxed">
                   {translatePromoField(promoCardsList[promoIndex]?.description, 'description')}
                 </p>
-                <motion.button
+                <m.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => navigate(promoCardsList[promoIndex]?.link_url || "/boutique")}
                   className="bg-primary text-primary-foreground font-black px-6 sm:px-8 lg:px-10 py-3 sm:py-4 lg:py-5 rounded-xl sm:rounded-2xl hover:opacity-90 transition-all shadow-xl shadow-primary/20 flex items-center gap-2 text-sm sm:text-base w-fit"
                 >
                   {translatePromoField(promoCardsList[promoIndex]?.link_text || "Profiter de l'offre", 'link_text')} <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
-                </motion.button>
+                </m.button>
               </div>
 
               {/* Side image — visible from lg */}
-              <motion.div
+              <m.div
                 initial={{ scale: 0.8, opacity: 0, rotate: 5 }}
                 whileInView={{ scale: 1, opacity: 1, rotate: 0 }}
                 className="relative z-10 hidden lg:block flex-shrink-0"
@@ -1322,10 +1307,10 @@ return (
                   alt={promoCardsList[promoIndex]?.title}
                   className="w-72 xl:w-80 h-52 xl:h-60 object-cover rounded-3xl shadow-2xl border-4 border-white/20"
                 />
-              </motion.div>
+              </m.div>
 
               {/* Mobile image square */}
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 className="relative z-10 block lg:hidden w-full aspect-square max-h-64"
@@ -1338,8 +1323,8 @@ return (
                   alt={promoCardsList[promoIndex]?.title}
                   className="w-full h-full object-cover rounded-2xl shadow-lg border-2 border-white/10"
                 />
-              </motion.div>
-            </motion.div>
+              </m.div>
+            </m.div>
           </AnimatePresence>
 
           {promoCardsList.length > 1 && (
@@ -1348,21 +1333,21 @@ return (
                 <button
                   key={idx}
                   onClick={() => setPromoIndex(idx)}
-                  className={`h-2 rounded-full transition-all ${
+                  aria-label={`Aller à l'offre ${idx + 1}`}
+                  className={`relative h-2 rounded-full transition-all after:absolute after:-inset-x-4 after:-inset-y-4 ${
                     promoIndex === idx ? "w-8 bg-primary" : "w-2 bg-primary/30 hover:bg-primary/50"
                   }`}
-                  aria-label={`Aller à l'offre ${idx + 1}`}
                 />
               ))}
             </div>
           )}
         </div>
-      </motion.section>
+      </m.section>
 
       {/* REVIEWS */}
       <section className="bg-muted/50 py-3 md:py-5">
         <div className="max-w-7xl mx-auto px-4">
-          <motion.div
+          <m.div
             {...fadeInUp}
             className="text-center mb-16"
           >
@@ -1374,10 +1359,10 @@ return (
                 <span className="text-lg font-black text-primary ml-3">{averageRating}/5</span>
               </div>
             )}
-          </motion.div>
+          </m.div>
           <div className="relative">
             <AnimatePresence mode="wait">
-              <motion.div
+              <m.div
                 key={reviewsPageIndex}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -1386,7 +1371,7 @@ return (
                 className="grid grid-cols-1 md:grid-cols-3 gap-8"
               >
                 {reviewsList.slice(reviewsPageIndex * reviewsItemsPerPage, (reviewsPageIndex + 1) * reviewsItemsPerPage).map((r, i) => (
-                  <motion.div
+                  <m.div
                     key={i}
                     variants={fadeInUp}
                     whileHover={{ y: -8 }}
@@ -1419,9 +1404,9 @@ return (
                         <p className="text-xs text-muted-foreground uppercase font-bold tracking-wider">{r.city || ''}</p>
                       </div>
                     </div>
-                  </motion.div>
+                  </m.div>
                 ))}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
 
             {reviewsList.length > reviewsItemsPerPage && (
@@ -1449,7 +1434,7 @@ return (
       {/* LATEST BLOG POSTS CARDS */}
       {blogPosts.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 py-12 md:py-20">
-          <motion.div
+          <m.div
             {...fadeInUp}
             className="flex items-end justify-between mb-8 md:mb-12"
           >
@@ -1470,9 +1455,9 @@ return (
               {t.home.allArticles}
               <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </Link>
-          </motion.div>
+          </m.div>
 
-          <motion.div
+          <m.div
             variants={staggerContainer}
             initial="initial"
             whileInView="whileInView"
@@ -1480,7 +1465,7 @@ return (
             className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-8"
           >
             {blogPosts.map((post) => (
-              <motion.div key={post.id} variants={fadeInUp}>
+              <m.div key={post.id} variants={fadeInUp}>
                 <Link
                   to={`/blog/${normalizeExistingSlug(post.slug)}`}
                   className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 text-left rtl:text-right"
@@ -1531,14 +1516,14 @@ return (
                     </div>
                   </div>
                 </Link>
-              </motion.div>
+              </m.div>
             ))}
-          </motion.div>
+          </m.div>
         </section>
       )}
 
       {/* NEWSLETTER */}
-      <motion.section
+      <m.section
         {...fadeInUp}
         className="max-w-7xl mx-auto px-4 py-20"
       >
@@ -1555,7 +1540,7 @@ return (
               placeholder={t.home.emailPlaceholder}
               className="flex-1 bg-white border-2 border-transparent rounded-2xl px-6 py-4 text-lg shadow-inner focus:outline-none focus:ring-4 focus:ring-primary/20 focus:border-primary transition-all"
             />
-            <motion.button
+            <m.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               type="submit"
@@ -1567,12 +1552,12 @@ return (
                   {t.home.subscribe} <Send className="w-5 h-5 ml-1 rtl:mr-1 rtl:ml-0 rtl:rotate-180" />
                 </>
               )}
-            </motion.button>
+            </m.button>
           </form>
           <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-primary/10 rounded-full blur-3xl" />
           <div className="absolute -top-10 -left-10 w-40 h-40 bg-accent-foreground/5 rounded-full blur-3xl" />
         </div>
-      </motion.section>
+      </m.section>
 
       {seoHomeContent && (
         <>
@@ -1580,7 +1565,7 @@ return (
           <HomeSeoTextBlock block={seoHomeContent.blocks.showrooms} variant="showrooms" />
 
           {/* SEO 7 — FAQ */}
-          <motion.section {...seoFadeInUp} className="home-seo-faq-section bg-gradient-to-b from-primary/5 via-background to-background py-3 md:py-5">
+          <m.section {...seoFadeInUp} className="home-seo-faq-section bg-gradient-to-b from-primary/5 via-background to-background py-3 md:py-5">
             <div className="mx-auto grid max-w-7xl grid-cols-1 gap-3 px-4 lg:grid-cols-12 lg:gap-6">
               <div className="lg:col-span-4">
                 <div className="rounded-2xl border border-primary/10 bg-gradient-to-br from-primary/10 to-card p-4 shadow-sm sm:p-5 lg:sticky lg:top-24">
@@ -1611,7 +1596,7 @@ return (
                 </div>
               </div>
             </div>
-          </motion.section>
+          </m.section>
           {shouldRenderHomepageFaqJsonLd(
             homeSeoMetaQuery.data?.json_ld_data,
             homeSeoMetaQuery.isFetched && !homeSeoMetaQuery.isError
@@ -1639,7 +1624,7 @@ return (
       )}
 
       {/* WhatsApp floating */}
-      <motion.a
+      <m.a
         initial={{ scale: 0, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ delay: 1, type: "spring" }}
@@ -1657,7 +1642,7 @@ return (
           <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" />
           <path d="M12 0C5.373 0 0 5.373 0 12c0 2.123.558 4.112 1.532 5.836L.057 23.999l6.352-1.656A11.952 11.952 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-1.851 0-3.576-.5-5.065-1.373l-.363-.215-3.768.987.997-3.641-.235-.375A9.958 9.958 0 012 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z" />
         </svg>
-      </motion.a>
+      </m.a>
     </main>
   );
 }

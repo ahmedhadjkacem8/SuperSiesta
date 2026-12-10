@@ -13,6 +13,7 @@ import CartDrawer from "@/components/CartDrawer";
 import ProtectedRoute from "@/components/admin/ProtectedRoute";
 import BoutiqueSkeleton from "./pages/BoutiqueSkeleton";
 import React, { lazy, Suspense } from "react";
+import { LazyMotion, domAnimation } from "framer-motion";
 
 const Index = lazy(() => import("./pages/Index"));
 
@@ -327,7 +328,8 @@ function RouteMetadataUpdater() {
 }
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
+  <LazyMotion features={domAnimation}>
+    <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <LanguageProvider>
         <AuthProvider>
@@ -399,6 +401,7 @@ const App = () => (
     </LanguageProvider>
   </TooltipProvider>
 </QueryClientProvider>
+    </LazyMotion>
 );
 
 export default App;

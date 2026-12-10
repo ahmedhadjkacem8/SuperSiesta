@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Maximize2 } from "lucide-react";
 import { useLazyModelViewer } from "@/hooks/useLazyModelViewer";
 
@@ -50,14 +50,14 @@ export default function ThreeDShowcase({
   }));
 
   return (
-    <motion.section 
+    <m.section 
       initial={{ opacity: 0 }}
       whileInView={{ opacity: 1 }}
       viewport={{ once: true }}
       className="max-w-7xl mx-auto px-4 py-12 relative"
     >
       <div className="text-center mb-8">
-        <motion.h2 
+        <m.h2 
           initial={{ y: 10, opacity: 0 }}
           whileInView={{ y: 0, opacity: 1 }}
           className="text-2xl md:text-3xl font-black text-slate-900"
@@ -69,13 +69,13 @@ export default function ThreeDShowcase({
           ) : (
             <>Expérience <span className="text-primary tracking-tighter">3D</span> Interactive</>
           )}
-        </motion.h2>
+        </m.h2>
       </div>
 
       <div ref={ref} className="relative max-w-4xl mx-auto">
         {/* Floating Feature Badges */}
         {showcaseFeatures.map((f, i) => (
-          <motion.div
+          <m.div
             key={i}
             initial={{ scale: 0, opacity: 0 }}
             whileInView={{ scale: 1, opacity: 1 }}
@@ -87,7 +87,7 @@ export default function ThreeDShowcase({
               <LucideIcon name={f.icon} className="w-4 h-4 text-primary" />
             </div>
             <span className="text-[11px] font-black text-slate-700 uppercase tracking-tight">{f.text}</span>
-          </motion.div>
+          </m.div>
         ))}
 
         {/* Shadow effect */}
@@ -152,6 +152,6 @@ export default function ThreeDShowcase({
           </div>
         ))}
       </div>
-    </motion.section>
+    </m.section>
   );
 }

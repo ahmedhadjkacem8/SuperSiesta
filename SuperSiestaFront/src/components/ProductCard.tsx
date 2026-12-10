@@ -5,7 +5,7 @@ import OrderModal from "@/components/OrderModal";
 import { useCart } from "@/context/CartContext";
 import { useNavigate } from "react-router-dom";
 import { formatPrice } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import { memo, useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -124,7 +124,7 @@ function DimensionModal({
 
   return createPortal(
     <AnimatePresence>
-      <motion.div
+      <m.div
         key="dim-modal-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -133,7 +133,7 @@ function DimensionModal({
         style={{ background: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)" }}
         onClick={onClose}
       >
-        <motion.div
+        <m.div
           key="dim-modal-panel"
           initial={{ opacity: 0, y: 60, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -195,7 +195,7 @@ function DimensionModal({
           <div className="px-5 pt-4 pb-6">
             <AnimatePresence mode="wait">
               {step === 1 && (
-                <motion.div
+                <m.div
                   key="step1"
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -209,7 +209,7 @@ function DimensionModal({
                     {PLACE_OPTIONS.map((option) => {
                       const hasSizes = hasSizesForGroup(option.value);
                       return (
-                        <motion.button
+                        <m.button
                           key={option.value}
                           whileHover={hasSizes ? { scale: 1.05, y: -2 } : {}}
                           whileTap={hasSizes ? { scale: 0.95 } : {}}
@@ -222,15 +222,15 @@ function DimensionModal({
                           }`}
                         >
                           <span className="relative z-10 block">{option.label}</span>
-                        </motion.button>
+                        </m.button>
                       );
                     })}
                   </div>
-                </motion.div>
+                </m.div>
               )}
 
               {step === 2 && (
-                <motion.div
+                <m.div
                   key="step2"
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -277,7 +277,7 @@ function DimensionModal({
                         }
 
                         return (
-                          <motion.button
+                          <m.button
                             key={size.id}
                             initial={{ opacity: 0, scale: 0.8 }}
                             animate={{ opacity: 1, scale: 1 }}
@@ -319,17 +319,17 @@ function DimensionModal({
                                 </span>
                               </>
                             )}
-                          </motion.button>
+                          </m.button>
                         );
                       })}
                     </div>
                   )}
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
           </div>
-        </motion.div>
-      </motion.div>
+        </m.div>
+      </m.div>
     </AnimatePresence>,
     document.body
   );
@@ -448,7 +448,7 @@ function ProductCard({
 
   return (
     <>
-      <motion.div
+      <m.div
         whileHover={{ y: -4 }}
         whileTap={{ scale: 0.98 }}
         transition={{ type: "spring", stiffness: 300, damping: 22 }}
@@ -678,7 +678,7 @@ function ProductCard({
             </div>
           )}
         </div>
-      </motion.div>
+      </m.div>
 
       {/* Modal de sélection de dimension */}
       {showModal && (

@@ -528,7 +528,7 @@ HTML;
 
         $overlayHtml = $withBootOverlay
             ? '<div id="boot-overlay" aria-hidden="true" style="position:fixed;inset:0;z-index:2147483647;background:#ffffff;display:flex;align-items:center;justify-content:center;opacity:1;transition:opacity 180ms ease;pointer-events:none;">'
-                . '<img src="/images/logo.png" alt="" width="160" height="60" style="width:160px;height:auto;object-fit:contain;" />'
+                . '<img src="/images/logo.webp" alt="" width="160" height="97" style="width:160px;height:auto;object-fit:contain;" />'
                 . '</div>'
                 . '<script>setTimeout(function(){var e=document.getElementById(\'boot-overlay\');if(e){e.style.opacity=\'0\';setTimeout(function(){if(e.parentNode){e.parentNode.removeChild(e);}},200);}},8000);</script>'
             : '';

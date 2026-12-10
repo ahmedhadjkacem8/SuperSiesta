@@ -205,7 +205,7 @@ export function loadThirdParties() {
     loadScripts(target);
   };
 
-  // 5. Chargement après le chargement complet de la page (max 5 s)
+  // 5. Chargement après le chargement complet de la page (max 4 s)
   const onLoad = () => {
     if (target.requestIdleCallback) {
       idleHandle = target.requestIdleCallback(
@@ -213,13 +213,13 @@ export function loadThirdParties() {
           cleanup();
           loadScripts(target);
         },
-        { timeout: 5000 }
+        { timeout: 4000 }
       );
     } else {
       timeoutHandle = window.setTimeout(() => {
         cleanup();
         loadScripts(target);
-      }, 5000);
+      }, 4000);
     }
   };
 
