@@ -1,5 +1,6 @@
 
 import { initializeMetaPixel, META_PIXEL_ID } from "@/services/metaPixel";
+import { onCLS, onFCP, onINP, onLCP, onTTFB, type MetricWithAttribution } from "web-vitals/attribution";
 
 /**
  * Type de la fonction Meta Pixel.
@@ -133,6 +134,31 @@ function loadScripts(target: ThirdPartyWindow) {
   }
 }
 
+let webVitalsRegistered = false;
+
+function registerWebVitals(target: ThirdPartyWindow) {
+  if (webVitalsRegistered) return;
+  webVitalsRegistered = true;
+
+  const sendMetric = (metric: MetricWithAttribution) => {
+    target.dataLayer = target.dataLayer || [];
+    target.dataLayer.push({
+      event: "web_vitals",
+      metric_name: metric.name,
+      metric_value: Math.round(metric.name === "CLS" ? metric.value * 1000 : metric.value),
+      metric_rating: metric.rating,
+      metric_id: metric.id,
+      metric_attribution: metric.attribution,
+    });
+  };
+
+  onCLS(sendMetric);
+  onFCP(sendMetric);
+  onINP(sendMetric);
+  onLCP(sendMetric);
+  onTTFB(sendMetric);
+}
+
 /**
  * Planifie le chargement différé des scripts tiers.
  */
@@ -144,6 +170,7 @@ export function loadThirdParties() {
   const target = window as unknown as ThirdPartyWindow;
   // 1. Préparer les files d'attente
   initializeQueues(target);
+  registerWebVitals(target);
 
   // 2. Événements qui déclenchent le chargement
   const interactionEvents: Array<keyof WindowEventMap> = [
@@ -178,7 +205,7 @@ export function loadThirdParties() {
     loadScripts(target);
   };
 
-  // 5. Chargement après le chargement complet de la page
+  // 5. Chargement après le chargement complet de la page (max 5 s)
   const onLoad = () => {
     if (target.requestIdleCallback) {
       idleHandle = target.requestIdleCallback(
@@ -186,13 +213,13 @@ export function loadThirdParties() {
           cleanup();
           loadScripts(target);
         },
-        { timeout: 3000 }
+        { timeout: 5000 }
       );
     } else {
       timeoutHandle = window.setTimeout(() => {
         cleanup();
         loadScripts(target);
-      }, 3000);
+      }, 5000);
     }
   };
 

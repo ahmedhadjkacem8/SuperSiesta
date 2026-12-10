@@ -400,11 +400,14 @@ class SeoRenderController extends Controller
             $pageJsonLd
         );
 
+        $heroPreloadLinks = $routeName === 'seo.home' ? $this->buildHeroPreloadLinks() : '';
+
         $headTags = <<<HTML
     <title>{$title}</title>
     <meta name="description" content="{$description}" />
     <meta name="robots" content="{$robots}" />
     <link rel="canonical" href="{$url}" />
+    {$heroPreloadLinks}
 
     <meta property="og:title" content="{$title}" />
     <meta property="og:description" content="{$description}" />
@@ -504,6 +507,25 @@ HTML;
 
         $withHead = str_replace('</head>', $headTags . "\n</head>", $cleaned);
 
+        if ($withBootOverlay) {
+            $withHead = preg_replace_callback(
+                '/<link\s+rel=["\']stylesheet["\'][^>]*href=["\'](\/assets\/[^"\']+\.css)["\'][^>]*\/?>/i',
+                static function (array $matches): string {
+                    $tag = $matches[0];
+                    if (stripos($tag, 'media=') !== false || stripos($tag, 'onload=') !== false) {
+                        return $tag;
+                    }
+                    $asyncTag = preg_replace(
+                        '/\s*\/?>$/',
+                        ' media="print" onload="this.media=\'all\'" />',
+                        $tag
+                    ) ?? $tag;
+                    return $asyncTag . '<noscript>' . $tag . '</noscript>';
+                },
+                $withHead
+            ) ?? $withHead;
+        }
+
         $overlayHtml = $withBootOverlay
             ? '<div id="boot-overlay" aria-hidden="true" style="position:fixed;inset:0;z-index:2147483647;background:#ffffff;display:flex;align-items:center;justify-content:center;opacity:1;transition:opacity 180ms ease;pointer-events:none;">'
                 . '<img src="/images/logo.png" alt="" width="160" height="60" style="width:160px;height:auto;object-fit:contain;" />'
@@ -517,6 +539,115 @@ HTML;
             $withHead,
             1
         ) ?? $withHead;
+    }
+
+    private function buildHeroPreloadLinks(): string
+    {
+        if (!Schema::hasTable('hero_slides') || !Schema::hasColumn('hero_slides', 'image_url')) {
+            return '';
+        }
+
+        $firstSlide = HeroSlide::query()
+            ->where('active', true)
+            ->orderBy('sort_order')
+            ->first(['image_url', 'mobile_image_url']);
+
+        if (!$firstSlide || empty($firstSlide->image_url)) {
+            return '';
+        }
+
+        $links = '';
+        $hasMobile = !empty($firstSlide->mobile_image_url);
+
+        if ($hasMobile) {
+            $mobileHref = $this->responsiveMediaUrl((string) $firstSlide->mobile_image_url, 768);
+            $mobileSrcSet = $this->responsiveMediaSrcSet((string) $firstSlide->mobile_image_url, [384, 768, 1200]);
+            if ($mobileHref !== '') {
+                $links .= '<link rel="preload" as="image" data-hero-preload="1" href="' . e($mobileHref) . '"';
+                if ($mobileSrcSet !== '') {
+                    $links .= ' imagesrcset="' . e($mobileSrcSet) . '"';
+                }
+                $links .= ' imagesizes="100vw" media="(max-width: 767px)" fetchpriority="high" />' . "\n    ";
+            }
+        }
+
+        $desktopHref = $this->responsiveMediaUrl((string) $firstSlide->image_url, 1200);
+        $desktopSrcSet = $this->responsiveMediaSrcSet((string) $firstSlide->image_url, [768, 1200, 1600]);
+        if ($desktopHref !== '') {
+            $links .= '<link rel="preload" as="image" data-hero-preload="1" href="' . e($desktopHref) . '"';
+            if ($desktopSrcSet !== '') {
+                $links .= ' imagesrcset="' . e($desktopSrcSet) . '"';
+            }
+            $links .= ' imagesizes="100vw"';
+            if ($hasMobile) {
+                $links .= ' media="(min-width: 768px)"';
+            }
+            $links .= ' fetchpriority="high" />';
+        }
+
+        return trim($links);
+    }
+
+    private function responsiveMediaUrl(?string $imagePath, int $width): string
+    {
+        if ($imagePath === null || trim($imagePath) === '') {
+            return '';
+        }
+
+        $path = trim($imagePath);
+        $path = preg_replace('#^https?://[^/]+:8000#', '', $path) ?? $path;
+        $path = preg_replace('#^http://135\.125\.202\.39:8000#', '', $path) ?? $path;
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            $parsedPath = parse_url($path, PHP_URL_PATH);
+            if (is_string($parsedPath) && (
+                str_starts_with($parsedPath, '/storage/')
+                || str_starts_with($parsedPath, '/uploads/')
+                || str_starts_with($parsedPath, '/videos/')
+                || str_starts_with($parsedPath, '/images/')
+            )) {
+                $path = $parsedPath;
+            } else {
+                return $path;
+            }
+        }
+
+        $publicPath = ltrim($path, '/');
+        if (str_starts_with($publicPath, 'images/')) {
+            return '/' . $publicPath;
+        }
+
+        if (str_starts_with($path, '/uploads/') || str_starts_with($path, '/videos/')) {
+            return $path;
+        }
+
+        $relative = str_starts_with($path, '/storage/')
+            ? substr($path, strlen('/storage/'))
+            : $publicPath;
+
+        $encoded = implode('/', array_map('rawurlencode', explode('/', ltrim($relative, '/'))));
+
+        return '/api/media/' . $encoded . '?width=' . $width;
+    }
+
+    /**
+     * @param int[] $widths
+     */
+    private function responsiveMediaSrcSet(?string $imagePath, array $widths): string
+    {
+        if ($imagePath === null || trim($imagePath) === '') {
+            return '';
+        }
+
+        $entries = [];
+        foreach ($widths as $width) {
+            $url = $this->responsiveMediaUrl($imagePath, $width);
+            if ($url !== '') {
+                $entries[] = $url . ' ' . $width . 'w';
+            }
+        }
+
+        return implode(', ', $entries);
     }
 
     private function wrapSemanticShell(string $bodyContent): string

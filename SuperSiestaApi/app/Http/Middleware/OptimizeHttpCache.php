@@ -17,9 +17,13 @@ class OptimizeHttpCache
     {
         $response = $next($request);
 
-        // Resized images have stable request URLs, so allow revalidation after one day.
+        // Resized images have immutable content-addressed URLs; cache for 1 year.
         if ($request->is('api/media/*')) {
-            $response->headers->set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+            if ($response->isSuccessful()) {
+                $response->headers->set('Cache-Control', 'public, max-age=31536000, immutable');
+            } else {
+                $response->headers->set('Cache-Control', 'no-store');
+            }
         }
         // Published SEO content must be fetched again after each publication.
         elseif ($request->isMethod('GET') && $request->is('api/seo/home-content')) {

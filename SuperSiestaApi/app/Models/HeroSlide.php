@@ -30,6 +30,12 @@ class HeroSlide extends Model
 
     protected static function booted(): void
     {
+        static::saved(static function (): void {
+            \App\Services\SeoRenderCache::forgetHome();
+        });
+        static::deleted(static function (): void {
+            \App\Services\SeoRenderCache::forgetHome();
+        });
         static::deleting(function (HeroSlide $slide) {
             $slide->deleteAllImages(['image_url', 'mobile_image_url']);
         });

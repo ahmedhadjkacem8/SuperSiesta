@@ -79,6 +79,7 @@ export default function HeroSlider({ slides }: HeroSliderProps) {
   useLayoutEffect(() => {
     const firstSlide = slides[0];
     if (!firstSlide?.image_url) return;
+    if (document.head.querySelector('link[data-hero-preload="1"]')) return;
 
     const preload = document.createElement("link");
     preload.rel = "preload";

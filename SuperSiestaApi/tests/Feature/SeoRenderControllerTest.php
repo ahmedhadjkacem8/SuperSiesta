@@ -1290,6 +1290,28 @@ class SeoRenderControllerTest extends TestCase
 
         if (is_file(base_path('../SuperSiestaFront/dist/index.html'))) {
             $this->assertStringContainsString('type="module"', $html);
+            $this->assertStringContainsString('media="print" onload="this.media=\'all\'"', $html);
+            $this->assertStringContainsString('<noscript><link rel="stylesheet"', $html);
+        }
+
+        // Hero preload on homepage when active hero slide exists
+        if (Schema::hasTable('hero_slides') && Schema::hasColumn('hero_slides', 'image_url')) {
+            DB::table('hero_slides')->insert([
+                'id' => (string) Str::uuid(),
+                'title' => 'Hero Test',
+                'image_url' => '/storage/hero-slides/desktop.webp',
+                'mobile_image_url' => '/storage/hero-slides/mobile.webp',
+                'sort_order' => 1,
+                'active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            \App\Services\SeoRenderCache::forgetHome();
+            $homeHtml = $this->get('/')->assertOk()->getContent();
+            $this->assertStringContainsString('rel="preload" as="image" data-hero-preload="1" href="/api/media/hero-slides/mobile.webp?width=768"', $homeHtml);
+            $this->assertStringContainsString('imagesrcset="/api/media/hero-slides/mobile.webp?width=384 384w, /api/media/hero-slides/mobile.webp?width=768 768w, /api/media/hero-slides/mobile.webp?width=1200 1200w"', $homeHtml);
+            $this->assertStringContainsString('media="(max-width: 767px)"', $homeHtml);
+            $this->assertStringContainsString('href="/api/media/hero-slides/desktop.webp?width=1200"', $homeHtml);
         }
 
         foreach (['/commander', '/connexion', '/register', '/mon-compte', '/admin', '/admin/produits'] as $privatePath) {
