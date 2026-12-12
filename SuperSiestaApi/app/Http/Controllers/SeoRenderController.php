@@ -568,7 +568,7 @@ HTML;
             ? '<div id="boot-overlay" aria-hidden="true">'
                 . '<img src="/images/logo.webp" alt="" width="160" height="97" style="display:block;width:160px;height:97px;object-fit:contain;" />'
                 . '</div>'
-                . '<script>window.setTimeout(function(){var overlay=document.getElementById(\'boot-overlay\');if(overlay&&overlay.parentNode){overlay.parentNode.removeChild(overlay);}},4000);</script>'
+                . '<script>window.setTimeout(function(){var overlay=document.getElementById(\'boot-overlay\');if(overlay&&overlay.parentNode){overlay.parentNode.removeChild(overlay);}},6000);</script>'
             : '';
 
         $withBodyOverlay = $withBootOverlay
