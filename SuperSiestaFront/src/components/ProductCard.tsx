@@ -1,16 +1,18 @@
 import { ShoppingCart, X, Check, Search } from "lucide-react";
 import { Product, ProductSize } from "@/hooks/useProducts";
 import type { OrderSizeGroup } from "@/components/OrderModal";
-import OrderModal from "@/components/OrderModal";
 import { useCart } from "@/context/CartContext";
 import { useNavigate } from "react-router-dom";
 import { formatPrice } from "@/lib/utils";
 import { m, AnimatePresence } from "framer-motion";
 import ResponsiveImage from "@/components/ResponsiveImage";
-import { memo, useState, useEffect, useMemo } from "react";
+import { lazy, memo, Suspense, useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useLanguage } from "@/context/LanguageContext";
 import { useDimensions } from "@/hooks/useDimensions";
+import { prefetchRoute } from "@/lib/prefetchRoutes";
+
+const OrderModal = lazy(() => import("@/components/OrderModal"));
 
 interface ProductCardProps {
   product: Product;
@@ -453,6 +455,8 @@ function ProductCard({
         whileTap={{ scale: 0.98 }}
         transition={{ type: "spring", stiffness: 300, damping: 22 }}
         className="group bg-card rounded-2xl overflow-hidden border border-border/60 hover:border-primary/40 shadow-none hover:shadow-xl transition-all duration-300 cursor-pointer h-full flex flex-col relative"
+        onMouseEnter={() => prefetchRoute(`/produit/${product.slug}`)}
+        onTouchStart={() => prefetchRoute(`/produit/${product.slug}`)}
         onClick={() => {
           let url = `/produit/${product.slug}`;
           if (selectedDimension && selectedDimension !== "Tous") {
@@ -689,12 +693,16 @@ function ProductCard({
           addedSize={addedSize}
         />
       )}
-      <OrderModal
-        product={product}
-        open={orderModalOpen}
-        onOpenChange={setOrderModalOpen}
-        skipSizeSelection
-      />
+      {orderModalOpen && (
+        <Suspense fallback={null}>
+          <OrderModal
+            product={product}
+            open={orderModalOpen}
+            onOpenChange={setOrderModalOpen}
+            skipSizeSelection
+          />
+        </Suspense>
+      )}
     </>
   );
 }

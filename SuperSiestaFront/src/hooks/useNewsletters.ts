@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
-import { toast } from "sonner";
+import { showToast } from "@/lib/toastNotifications";
 
 export interface Newsletter {
   id: number;
@@ -22,10 +22,10 @@ export const useNewsletters = (options?: { fetchList?: boolean }) => {
     mutationFn: (id: number) => api.delete(`/newsletters/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["newsletters"] });
-      toast.success("Email supprimé");
+      showToast("success", "Email supprimé");
     },
     onError: (error: any) => {
-      toast.error(error.message || "Erreur lors de la suppression");
+      showToast("error", error.message || "Erreur lors de la suppression");
     },
   });
 

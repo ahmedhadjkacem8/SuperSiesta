@@ -1,16 +1,16 @@
-import { lazy, Suspense, useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Star, Clock,
+  Clock,
   ChevronRight, Loader2, ArrowRight, ChevronDown, Send,
   ChevronLeft
 } from "lucide-react";
-import { toast } from "sonner";
 import { m, AnimatePresence } from "framer-motion";
 import { useProducts, useCategories, Product } from "@/hooks/useProducts";
-import ProductCard from "@/components/ProductCard";
 import type { OrderSizeGroup } from "@/components/OrderModal";
 const OrderModal = lazy(() => import("@/components/OrderModal"));
+const DeferredHomeSection = lazy(() => import("./IndexDeferredSections"));
+const ProductCard = lazy(() => import("@/components/ProductCard"));
 import HeroSlider from "@/components/HeroSlider";
 import { api } from "@/lib/apiClient";
 
@@ -25,28 +25,56 @@ import LucideIcon from "@/components/common/LucideIcon";
 import { useBlogPosts } from "@/hooks/useBlog";
 import { useLanguage } from "@/context/LanguageContext";
 import { useDimensions } from "@/hooks/useDimensions";
-import { HomeSeoBlock, useHomeSeoContent } from "@/hooks/useHomeSeoContent";
+import { useHomeSeoContent } from "@/hooks/useHomeSeoContent";
+import type { HomeSeoContent } from "@/hooks/useHomeSeoContent";
 import { useHomeSeoMeta } from "@/hooks/useHomeSeoMeta";
-import HomeSeoPresentationTitle from "@/components/seo/HomeSeoPresentationTitle";
 import { findHomeSeoProductBySlug } from "@/lib/homeSeoProduct";
 import { normalizeExistingSlug } from "@/lib/slug";
+import { showToast } from "@/lib/toastNotifications";
 import {
   getProductionSiteUrl,
-  shouldRenderHomepageFaqJsonLd,
   syncHomepageJsonLd,
 } from "@/lib/siteMetadata";
 
-interface BlogPreview {
-  id: string;
-  title: string;
-  slug: string;
-  excerpt: string | null;
-  image_url: string | null;
-  category: string;
-  published_at: string | null;
+const ThreeDShowcase = lazy(() => import("@/components/ThreeDShowcase"));
+type DeferredSectionKind =
+  | "presentation"
+  | "brand"
+  | "guide"
+  | "prices"
+  | "showrooms-faq"
+  | "reviews"
+  | "blog";
+
+type DeferredHomeSlotProps = {
+  ready: boolean;
+  fallback: ReactNode;
+  kind: DeferredSectionKind;
+  content?: HomeSeoContent;
+  contentLoading?: boolean;
+  medicoProduct?: Product;
+  faqJsonLdData?: unknown;
+  faqMetaReady?: boolean;
+};
+
+function DeferredHomeSlot({ ready, fallback, ...props }: DeferredHomeSlotProps) {
+  if (!ready) return fallback;
+  return (
+    <Suspense fallback={fallback}>
+      <DeferredHomeSection {...props} />
+    </Suspense>
+  );
 }
 
-const ThreeDShowcase = lazy(() => import("@/components/ThreeDShowcase"));
+function ProductGridPlaceholder({ count, className }: { count: number; className: string }) {
+  return (
+    <div className={className}>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} aria-hidden="true" className="h-[340px] rounded-2xl bg-muted/50 animate-pulse sm:h-[400px]" />
+      ))}
+    </div>
+  );
+}
 
 function LazyThreeDShowcase({
   features,
@@ -88,187 +116,28 @@ function LazyThreeDShowcase({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*  BLOCS SEO — présentations propres à chaque intention                      */
-/*  - couleurs et composants partagés pour garder la cohérence du site        */
-/*  - mise en page responsive et textes tolérants aux contenus longs           */
-/*  - CTA accessibles, avec variantes RTL                                     */
-/* -------------------------------------------------------------------------- */
-
-const seoFadeInUp = {
-  initial: { opacity: 0, y: 20 },
-  whileInView: { opacity: 1, y: 0 },
-  viewport: { once: true },
-  transition: { duration: 0.6 },
-};
-
-const SEO_HEADING_CLASS = "break-words text-balance font-black leading-tight tracking-tight";
-
-const SEO_CTA_CLASS =
-  "inline-flex min-h-10 max-w-full items-center justify-center rounded-full border border-primary/50 px-4 py-2 text-sm font-bold text-primary transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
-
-function SeoIconBadge({ icon: Icon = Star }: { icon?: React.ComponentType<{ className?: string }> }) {
-  return (
-    <span aria-hidden="true" className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/10 sm:h-11 sm:w-11">
-      <Icon className="h-5 w-5" />
-    </span>
-  );
-}
-
-function SeoBody({ text }: { text: string }) {
-  const containsMarkup = /<\/?[a-z][^>]*>/i.test(text);
-  const paragraphs = text
-    .split(/\n{2,}/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean);
-
-  return (
-    <div
-      className="w-full max-w-none space-y-1.5 break-words text-sm leading-relaxed text-foreground/80 md:text-sm lg:text-base"
-    >
-      {containsMarkup
-        ? <div dangerouslySetInnerHTML={{ __html: sanitizeSeoMarkup(text) }} />
-        : paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-    </div>
-  );
-}
-
-const SEO_ALLOWED_TAGS = new Set(["P", "BR", "STRONG", "EM", "UL", "OL", "LI", "A"]);
-
-function escapeSeoHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
-function sanitizeSeoMarkup(value: string): string {
-  const parsed = new DOMParser().parseFromString(value, "text/html");
-  const serialize = (node: Node): string => {
-    if (node.nodeType === Node.TEXT_NODE) return escapeSeoHtml(node.textContent || "");
-    if (!(node instanceof Element)) return "";
-
-    const children = Array.from(node.childNodes).map(serialize).join("");
-    if (!SEO_ALLOWED_TAGS.has(node.tagName)) return children;
-    if (node.tagName === "BR") return "<br>";
-    if (node.tagName === "A") {
-      const href = node.getAttribute("href") || "";
-      if (!href.startsWith("/") || href.startsWith("//") || href.includes("\\")) return children;
-      try {
-        const url = new URL(href, window.location.origin);
-        if (url.origin !== window.location.origin) return children;
-      } catch {
-        return children;
-      }
-      return `<a href="${escapeSeoHtml(href)}">${children}</a>`;
-    }
-
-    const tag = node.tagName.toLowerCase();
-    return `<${tag}>${children}</${tag}>`;
-  };
-
-  return Array.from(parsed.body.childNodes).map(serialize).join("");
-}
-
-function seoMarkupToText(value: string): string {
-  return new DOMParser().parseFromString(sanitizeSeoMarkup(value), "text/html").body.textContent || "";
-}
-
-function SeoCta({ to, label }: { to: string; label: string }) {
-  return <Link to={to} className={SEO_CTA_CLASS}>{label}</Link>;
-}
-
-const SEO_SITE_URL_RE = /((?:www\.)?siestaofficiel\.com)/;
-
-/** Réponse FAQ : le nom de domaine devient un lien, le texte brut reste identique pour le JSON-LD. */
-function SeoFaqAnswer({ text }: { text: string }) {
-  if (/<\/?[a-z][^>]*>/i.test(text)) {
-    return <span dangerouslySetInnerHTML={{ __html: sanitizeSeoMarkup(text) }} />;
-  }
-
-  return (
-    <>
-      {text.split(SEO_SITE_URL_RE).map((part, index) =>
-        index % 2 === 1 ? (
-          <a
-            key={index}
-            href="https://www.siestaofficiel.com"
-            className="font-bold text-primary underline-offset-4 hover:underline"
-          >
-            {part}
-          </a>
-        ) : (
-          part
-        )
-      )}
-    </>
-  );
-}
-
 type HomeSeoTextBlockVariant = "brand" | "guide" | "prices" | "showrooms";
 
-function HomeSeoTextBlock({ block, variant }: { block: HomeSeoBlock; variant: HomeSeoTextBlockVariant }) {
-  const content = (
-    <div className="relative z-10 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 className={`min-w-0 flex-1 ${SEO_HEADING_CLASS} text-lg sm:text-xl md:text-2xl`}>{block.title}</h2>
-        <SeoCta to={block.cta_url} label={block.cta_label} />
-      </div>
-      <div className="mt-2">
-        <SeoBody text={block.body} />
-      </div>
-    </div>
-  );
-
-  if (variant === "brand") {
-    return (
-      <m.section {...seoFadeInUp} className="bg-background py-2 md:py-3">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/15 via-card to-primary/5 p-4 shadow-lg shadow-primary/5 sm:p-5">
-            <div aria-hidden="true" className="pointer-events-none absolute -top-16 h-36 w-36 rounded-full bg-primary/20 blur-3xl ltr:-right-10 rtl:-left-10" />
-            {content}
-          </div>
-        </div>
-      </m.section>
-    );
-  }
-
-  if (variant === "guide") {
-    return (
-      <m.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="relative overflow-hidden rounded-2xl border border-primary/15 bg-card p-4 shadow-sm sm:p-5">
-            <div aria-hidden="true" className="absolute inset-y-3 w-1 rounded-full bg-primary/50 ltr:left-0 rtl:right-0" />
-            {content}
-          </div>
-        </div>
-      </m.section>
-    );
-  }
-
-  if (variant === "prices") {
-    return (
-      <m.section {...seoFadeInUp} className="bg-background py-2 md:py-3">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-card p-4 shadow-sm sm:p-5">
-            <div aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-primary/40 sm:inset-x-5" />
-            {content}
-          </div>
-        </div>
-      </m.section>
-    );
-  }
+function HomeSeoBlockPlaceholder({ variant }: { variant: HomeSeoTextBlockVariant }) {
+  const sectionClassName = variant === "brand"
+    ? "bg-background"
+    : variant === "prices"
+      ? "bg-background"
+      : "bg-muted/30";
 
   return (
-    <m.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
+    <section aria-hidden="true" className={`${sectionClassName} min-h-[170px] py-2 md:min-h-[150px] md:py-3`}>
       <div className="mx-auto max-w-7xl px-4">
-        <div className="rounded-2xl border border-dashed border-primary/30 bg-card p-4 shadow-sm sm:p-5">
-          {content}
+        <div className="min-h-[146px] rounded-2xl border border-primary/15 bg-card p-4 sm:p-5 md:min-h-[124px]">
+          <div className="mb-4 h-6 w-2/3 animate-pulse rounded bg-muted" />
+          <div className="space-y-2">
+            <div className="h-3 w-full animate-pulse rounded bg-muted" />
+            <div className="h-3 w-5/6 animate-pulse rounded bg-muted" />
+            <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+          </div>
         </div>
       </div>
-    </m.section>
+    </section>
   );
 }
 
@@ -279,7 +148,7 @@ export default function Index() {
   const { allDimensions } = useCategories(products);
   const dbDimensions = useDimensions();
   const allProducts = (products || []).filter(p => p.sizes && p.sizes.length > 0).slice(0, 6);
-  const { data: seoHomeContent } = useHomeSeoContent();
+  const { data: seoHomeContent, isLoading: seoHomeContentLoading } = useHomeSeoContent();
   const homeSeoMetaQuery = useHomeSeoMeta();
   const siteUrl = getProductionSiteUrl();
   const medicoProduct = findHomeSeoProductBySlug(products, seoHomeContent?.facts?.medico?.slug);
@@ -301,25 +170,46 @@ export default function Index() {
   ]);
 
   const [showAllDimensions, setShowAllDimensions] = useState(false);
+  const [deferredSectionsReady, setDeferredSectionsReady] = useState(false);
   const { settings } = useSettings();
+
+  useEffect(() => {
+    let idleCallbackHandle: number | undefined;
+    let timeoutHandle: number | undefined;
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+
+    if (typeof idleWindow.requestIdleCallback === "function") {
+      idleCallbackHandle = idleWindow.requestIdleCallback(
+        () => setDeferredSectionsReady(true),
+        { timeout: 500 }
+      );
+    } else {
+      timeoutHandle = window.setTimeout(() => setDeferredSectionsReady(true), 100);
+    }
+
+    return () => {
+      if (idleCallbackHandle !== undefined) idleWindow.cancelIdleCallback?.(idleCallbackHandle);
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+    };
+  }, []);
 
   // ÉTATS DYNAMIQUES VIA REACT QUERY
   const { data: heroSlides = [], isLoading: slidesLoading } = useHeroSlides(true);
 
   // ÉTATS POUR LES GAMMES ET DIMENSIONS
   const [blogPageIndex, setBlogPageIndex] = useState(0);
-  const [reviewsPageIndex, setReviewsPageIndex] = useState(0);
-  const [expandedReviews, setExpandedReviews] = useState<number[]>([]);
   const [gammes, setGammes] = useState<any[]>([]);
+  const [gammesLoading, setGammesLoading] = useState(true);
   const [categories, setCategories] = useState<{ id: string, label: string, slug?: string | null, image: string | null, description: string | null, color: string | null, text_color: string | null }[]>([]);
-  const [dynamicReviews, setDynamicReviews] = useState<any[]>([]);
-  const [averageRating, setAverageRating] = useState<number | null>(null);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const { subscribe, isSubscribing } = useNewsletters();
   const { socials } = useSocialNetworks();
 
-  const { data: blogPosts = [] } = useBlogPosts({ per_page: 6 });
-  const { data: favoritePosts = [] } = useBlogPosts({ is_favorite: true });
+  const { data: favoritePosts = [], isLoading: favoritePostsLoading } = useBlogPosts({ is_favorite: true });
   const withDisplayGamme = (product: Product): Product => {
     const displayName = product.gamme ? seoHomeContent?.range_names?.[product.gamme] : undefined;
     return displayName ? { ...product, gamme: displayName } : product;
@@ -398,7 +288,6 @@ export default function Index() {
   }, []);
 
   const blogItemsPerPage = 3;
-  const reviewsItemsPerPage = windowWidth < 768 ? 1 : 3;
 
   // CHARGEMENT DES AUTRES DONNÉES
   useEffect(() => {
@@ -409,6 +298,8 @@ export default function Index() {
         setGammes(sorted);
       } catch (err) {
         console.error("Erreur gammes:", err);
+      } finally {
+        setGammesLoading(false);
       }
     };
     const fetchCategories = async () => {
@@ -418,26 +309,13 @@ export default function Index() {
         setCategories(sorted);
       } catch (err) {
         console.error("Erreur categories:", err);
+      } finally {
+        setCategoriesLoading(false);
       }
     };
-    const fetchReviews = async () => {
-      try {
-        const res = await api.get<{ reviews: any[], average: number }>("/published-reviews");
-        if (res) {
-          setDynamicReviews(res.reviews || []);
-          setAverageRating(typeof res.average === "number" ? res.average : null);
-        }
-      } catch (err) {
-        console.error("Erreur reviews:", err);
-      }
-    };
-
     fetchGammes();
     fetchCategories();
-    fetchReviews();
   }, []);
-
-  const reviewsList = dynamicReviews;
 
   // Autoplay pour le carrousel des blogs favoris
   useEffect(() => {
@@ -447,15 +325,6 @@ export default function Index() {
     }, 8000); 
     return () => clearInterval(interval);
   }, [favoritePosts.length, blogItemsPerPage]);
-
-  // Autoplay pour le carrousel des avis
-  useEffect(() => {
-    if (reviewsList.length <= reviewsItemsPerPage) return;
-    const interval = setInterval(() => {
-      setReviewsPageIndex((prev) => (prev + 1) % Math.ceil(reviewsList.length / reviewsItemsPerPage));
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [reviewsList.length, reviewsItemsPerPage]);
 
   const standardDimensionLabels = dbDimensions.filter(d => d.is_standard).map(d => d.label);
   const allApiDimensions = dbDimensions.map(d => d.label);
@@ -523,13 +392,13 @@ export default function Index() {
       // Track Meta Pixel & GA4 Subscribe
       trackSubscribe(newsletterEmail);
       trackGASubscribe("newsletter", newsletterEmail);
-      toast.success("Succès !", {
+      showToast("success", "Succès !", {
         description: "Vous êtes maintenant inscrit à notre newsletter."
       });
       setNewsletterEmail("");
     } catch (err: any) {
       const message = err.response?.data?.message || "Une erreur est survenue lors de l'inscription.";
-      toast.error("Erreur", {
+      showToast("error", "Erreur", {
         description: message
       });
     }
@@ -627,6 +496,23 @@ useEffect(() => {
         </section>
 
         {/* FLOAT CARD FAVORITES OVER HERO */}
+{favoritePostsLoading && favoritePosts.length === 0 && (
+  <div aria-hidden="true" className="relative z-20 mx-auto -mt-6 max-w-9xl px-2 pb-4 md:absolute md:inset-x-0 md:bottom-8 md:mt-0 md:px-2 md:pb-0 md:pointer-events-none">
+    <div className="flex justify-center pr-0 md:justify-end md:pr-10">
+      <div className="min-h-[220px] w-full max-w-[400px] rounded-2xl border border-border bg-background p-5 shadow-sm sm:min-h-[190px]">
+        <div className="mb-4 h-3 w-24 animate-pulse rounded bg-muted" />
+        <div className="mb-4 flex gap-3">
+          <div className="h-12 w-12 shrink-0 animate-pulse rounded-xl bg-muted" />
+          <div className="flex-1 space-y-2 py-1">
+            <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+          </div>
+        </div>
+        <div className="h-9 animate-pulse rounded-xl bg-muted" />
+      </div>
+    </div>
+  </div>
+)}
 {favoritePosts.length > 0 && (() => {
   const itemsPerView = Math.min(windowWidth < 640 ? 1 : 3, favoritePosts.length);
 
@@ -649,7 +535,7 @@ useEffect(() => {
             initial={{ opacity: 0, y: 50 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3, duration: 0.8 }}
-            className="w-full max-w-[400px] bg-background border border-border rounded-2xl p-5 shadow-[0_25px_80px_-15px_rgba(0,0,0,0.2)] pointer-events-auto"
+            className="min-h-[220px] w-full max-w-[400px] bg-background border border-border rounded-2xl p-5 shadow-[0_25px_80px_-15px_rgba(0,0,0,0.2)] pointer-events-auto sm:min-h-[190px]"
           >
             {/* Header */}
             <div className="flex items-center justify-between mb-4">
@@ -760,21 +646,26 @@ useEffect(() => {
       </div>
 
       {/* SEO 1 — PRÉSENTATION : sans animation d'entrée pour ne pas retarder le LCP */}
-      <section className="bg-background py-2 md:py-3">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="relative overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-card via-card to-primary/10 p-3 shadow-lg shadow-primary/5 sm:p-4 md:p-5">
-            <div aria-hidden="true" className="pointer-events-none absolute -bottom-16 h-32 w-32 rounded-full bg-primary/10 blur-3xl ltr:-right-10 rtl:-left-10" />
-            <div className="relative z-10 mx-auto max-w-4xl text-center">
-              <HomeSeoPresentationTitle title={seoHomeContent?.blocks.presentation.title} />
-              {seoHomeContent && (
-                <div className="mt-1 flex justify-center text-center">
-                  <SeoBody text={seoHomeContent.blocks.presentation.body} />
+      <DeferredHomeSlot
+        ready={deferredSectionsReady}
+        kind="presentation"
+        content={seoHomeContent}
+        contentLoading={seoHomeContentLoading}
+        fallback={
+          <section aria-hidden="true" className="min-h-[140px] bg-background py-2 md:min-h-[130px] md:py-3">
+            <div className="mx-auto max-w-7xl px-4">
+              <div className="min-h-[120px] rounded-2xl border border-primary/15 bg-card p-3 sm:p-4 md:min-h-[110px] md:p-5">
+                <div className="mx-auto mt-2 h-6 max-w-2xl animate-pulse rounded bg-muted" />
+                <div className="mx-auto mt-4 max-w-3xl space-y-2">
+                  <div className="h-3 w-full animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-5/6 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
                 </div>
-              )}
+              </div>
             </div>
-          </div>
-        </div>
-      </section>
+          </section>
+        }
+      />
       {/* CHOISISSEZ VOTRE MATELAS */}
       <m.section
         {...fadeInUp}
@@ -790,14 +681,11 @@ useEffect(() => {
             <p className="text-muted-foreground text-sm mt-1">{t.home.chooseYourMattressSub}</p>
           </m.div>
 
-          {productsLoading ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-[340px] sm:h-[400px] rounded-2xl bg-muted/50 animate-pulse" />
-              ))}
-            </div>
+          {productsLoading || !deferredSectionsReady ? (
+            <ProductGridPlaceholder count={4} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6" />
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+            <Suspense fallback={<ProductGridPlaceholder count={4} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6" />}>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
               {(products || []).filter(p => p.sizes && p.sizes.length > 0).map((p) => (
                 <div key={p.id}>
                   <ProductCard
@@ -810,11 +698,25 @@ useEffect(() => {
                   />
                 </div>
               ))}
-            </div>
+              </div>
+            </Suspense>
           )}
         </div>
       </m.section>
 {/* GAMMES EDITORIAL CAROUSEL */}
+{gammesLoading && gammes.length === 0 && (
+  <section aria-hidden="true" className="border-b border-border bg-background py-3 md:py-5">
+    <div className="mx-auto flex max-w-7xl gap-3 overflow-hidden px-4 sm:gap-6">
+      {Array.from({ length: 5 }, (_, index) => (
+        <div key={index} className="w-[calc((100%-0.75rem)/2)] shrink-0 sm:w-[calc((100%-3rem)/3)] lg:w-[calc((100%-6rem)/5)]">
+          <div className="aspect-square animate-pulse rounded-lg bg-muted" />
+          <div className="mt-3 h-3 w-2/3 animate-pulse rounded bg-muted sm:mt-4" />
+          <div className="mt-2 h-3 w-1/3 animate-pulse rounded bg-muted" />
+        </div>
+      ))}
+    </div>
+  </section>
+)}
 {gammes.length > 0 && (() => {
   const itemsPerPage = windowWidth < 640 ? 2 : windowWidth < 1024 ? 3 : 5;
   const canScroll = gammes.length > itemsPerPage;
@@ -971,7 +873,13 @@ return (
       )}
 
       {/* SEO 3 — MARQUE */}
-      {seoHomeContent && <HomeSeoTextBlock block={seoHomeContent.blocks.brand} variant="brand" />}
+      <DeferredHomeSlot
+        ready={deferredSectionsReady}
+        kind="brand"
+        content={seoHomeContent}
+        contentLoading={seoHomeContentLoading}
+        fallback={seoHomeContent || seoHomeContentLoading ? <HomeSeoBlockPlaceholder variant="brand" /> : null}
+      />
 
       {/* DIMENSION GUIDE */}
       <m.section
@@ -992,8 +900,11 @@ return (
                 : visibleDimensions.length === 5 ? 'sm:grid-cols-5'
                 : visibleDimensions.length === 8 ? 'sm:grid-cols-4 md:grid-cols-8'
                 : 'sm:grid-cols-6'
-            } gap-3`}
+            } min-h-[172px] gap-3 sm:min-h-[80px]`}
           >
+              {visibleDimensions.length === 0 && Array.from({ length: 6 }, (_, index) => (
+                <div key={`dimension-placeholder-${index}`} aria-hidden="true" className="h-[80px] animate-pulse rounded-2xl bg-muted/50" />
+              ))}
               {visibleDimensions.map((d) => {
                 const available = allDimensions.includes(d);
                 const isStandard = standardDimensionLabels.includes(d);
@@ -1069,9 +980,9 @@ return (
             whileInView="whileInView"
             viewport={{ once: true }}
             className={
-              categories.length > 5
-                ? "flex gap-4 sm:gap-6 overflow-x-auto pb-8 pt-2 px-2 -mx-2 snap-x [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none'] transition-all scroll-smooth"
-                : `grid grid-cols-1 gap-4 ${
+              categoriesLoading || categories.length > 5
+                ? "min-h-[200px] flex gap-4 sm:gap-6 overflow-x-auto pb-8 pt-2 px-2 -mx-2 snap-x [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none'] transition-all scroll-smooth"
+                : `min-h-[200px] grid grid-cols-1 gap-4 ${
                     categories.length === 1 ? 'md:grid-cols-1 max-w-md mx-auto w-full' :
                     categories.length === 2 ? 'md:grid-cols-2 max-w-3xl mx-auto w-full' :
                     categories.length === 4 ? 'md:grid-cols-2 lg:grid-cols-4' :
@@ -1080,7 +991,13 @@ return (
                   }`
             }
           >
-            {categories.length > 0 ? categories.map((c) => (
+            {categoriesLoading ? Array.from({ length: 6 }, (_, index) => (
+              <div
+                key={`collection-placeholder-${index}`}
+                aria-hidden="true"
+                className="min-h-[160px] min-w-[240px] max-w-[260px] shrink-0 animate-pulse rounded-2xl bg-muted/50"
+              />
+            )) : categories.length > 0 ? categories.map((c) => (
               <m.button
                 key={c.id}
                 variants={fadeInUp}
@@ -1144,7 +1061,13 @@ return (
       </m.section>
 
       {/* SEO 2 — GUIDE */}
-      {seoHomeContent && <HomeSeoTextBlock block={seoHomeContent.blocks.guide} variant="guide" />}
+      <DeferredHomeSlot
+        ready={deferredSectionsReady}
+        kind="guide"
+        content={seoHomeContent}
+        contentLoading={seoHomeContentLoading}
+        fallback={seoHomeContent || seoHomeContentLoading ? <HomeSeoBlockPlaceholder variant="guide" /> : null}
+      />
 
       {/* BEST SELLERS */}
       <section className="bg-muted/50 py-3 md:py-5">
@@ -1161,14 +1084,11 @@ return (
               {t.home.viewAll} <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </Link>
           </m.div>
-          {productsLoading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="h-[340px] sm:h-[400px] rounded-2xl bg-muted/50 animate-pulse" />
-              ))}
-            </div>
+          {productsLoading || !deferredSectionsReady ? (
+            <ProductGridPlaceholder count={6} className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8" />
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8">
+            <Suspense fallback={<ProductGridPlaceholder count={6} className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8" />}>
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8">
               {allProducts.map((p) => (
                 <div key={p.id}>
                   <ProductCard
@@ -1187,58 +1107,31 @@ return (
                   />
                 </div>
               ))}
-            </div>
+              </div>
+            </Suspense>
           )}
         </div>
       </section>
-      {seoHomeContent && (
-        <>
-          {/* SEO 4 — PRIX */}
-          <HomeSeoTextBlock block={seoHomeContent.blocks.prices} variant="prices" />
-
-          {/* SEO 5 — MEDICO */}
-          {seoHomeContent.blocks.medico && (
-            <m.section {...seoFadeInUp} className="bg-muted/30 py-2 md:py-3">
-              <div className="mx-auto max-w-7xl px-4">
-                <div className="relative grid grid-cols-1 items-center gap-2 md:grid-cols-12 md:gap-0">
-                  {medicoProduct?.image && (
-                    <div className="relative mx-auto w-full max-w-[220px] md:col-span-4 md:max-w-none lg:col-span-3">
-                      <ResponsiveImage
-                        imagePath={medicoProduct.image}
-                        width={768}
-                        widths={[384, 768, 1200]}
-                        sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 220px"
-                        intrinsicWidth={768}
-                        intrinsicHeight={768}
-                        alt={seoHomeContent.facts?.medico?.image_alt || seoHomeContent.blocks.medico.title}
-                        loading="lazy"
-                        className="aspect-square w-full rounded-xl object-cover shadow-lg shadow-primary/10 md:rounded-2xl"
-                      />
-                    </div>
-                  )}
-                  {/* Carte de texte chevauchant légèrement l'image à partir de md */}
-                  <div
-                    className={`relative z-10 rounded-xl border border-primary/10 bg-gradient-to-br from-card via-card to-primary/5 p-3 shadow-xl shadow-primary/10 sm:p-4 md:rounded-2xl ${
-                      medicoProduct?.image
-                        ? "md:col-span-8 lg:col-span-9 ltr:md:-ml-5 rtl:md:-mr-5"
-                        : "mx-auto md:col-span-12 md:max-w-3xl"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                        <h2 className={`min-w-0 flex-1 ${SEO_HEADING_CLASS} text-lg sm:text-xl md:text-2xl`}>{seoHomeContent.blocks.medico.title}</h2>
-                        <SeoCta to={seoHomeContent.blocks.medico.cta_url} label={seoHomeContent.blocks.medico.cta_label} />
-                      </div>
-                      <div className="mt-2"><SeoBody text={seoHomeContent.blocks.medico.body} /></div>
-                    </div>
-                  </div>
+      <DeferredHomeSlot
+        ready={deferredSectionsReady}
+        kind="prices"
+        content={seoHomeContent}
+        contentLoading={seoHomeContentLoading}
+        medicoProduct={medicoProduct}
+        fallback={seoHomeContent || seoHomeContentLoading ? (
+          <>
+            <HomeSeoBlockPlaceholder variant="prices" />
+            {seoHomeContent?.blocks.medico || seoHomeContentLoading ? (
+              <div aria-hidden="true" className="min-h-[220px] bg-muted/30 py-2 md:min-h-[180px] md:py-3">
+                <div className="mx-auto max-w-7xl px-4">
+                  <div className="h-[204px] animate-pulse rounded-2xl bg-muted/50 md:h-[156px]" />
                 </div>
               </div>
-            </m.section>
-          )}
-        </>
-      )}
-      {modalProduct && (
+            ) : null}
+          </>
+        ) : null}
+      />
+      {modalProduct && modalOpen && (
         <Suspense fallback={null}>
           <OrderModal
             product={modalProduct}
@@ -1352,183 +1245,62 @@ return (
         </div>
       </m.section>
 
-      {/* REVIEWS */}
-      <section className="bg-muted/50 py-3 md:py-5">
-        <div className="max-w-7xl mx-auto px-4">
-          <m.div
-            {...fadeInUp}
-            className="text-center mb-16"
-          >
-            <span className="text-xs font-bold text-primary uppercase tracking-widest">{t.home.testimonials}</span>
-            <h2 className="text-4xl font-black mt-2">{t.home.clientsSay}</h2>
-            {averageRating !== null && (
-              <div className="flex items-center justify-center gap-1.5 mt-4">
-                {[1, 2, 3, 4, 5].map((i) => <Star key={i} className={`w-6 h-6 ${i <= Math.round(averageRating) ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'}`} />)}
-                <span className="text-lg font-black text-primary ml-3">{averageRating}/5</span>
+      <DeferredHomeSlot
+        ready={deferredSectionsReady}
+        kind="reviews"
+        fallback={
+          <section aria-hidden="true" className="bg-muted/50 py-3 md:py-5">
+            <div className="mx-auto max-w-7xl px-4">
+              <div className="mb-16 min-h-[128px] text-center">
+                <div className="mx-auto h-4 w-36 animate-pulse rounded bg-muted" />
+                <div className="mx-auto mt-3 h-10 w-64 animate-pulse rounded bg-muted" />
+                <div className="mx-auto mt-4 h-8 w-40 animate-pulse rounded bg-muted" />
               </div>
-            )}
-          </m.div>
-          <div className="relative">
-            <AnimatePresence mode="wait">
-              <m.div
-                key={reviewsPageIndex}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.5 }}
-                className="grid grid-cols-1 md:grid-cols-3 gap-8"
-              >
-                {reviewsList.slice(reviewsPageIndex * reviewsItemsPerPage, (reviewsPageIndex + 1) * reviewsItemsPerPage).map((r, i) => (
-                  <m.div
-                    key={i}
-                    variants={fadeInUp}
-                    whileHover={{ y: -8 }}
-                    className="bg-card rounded-[2rem] p-8 border border-border shadow-sm flex flex-col hover:shadow-xl transition-all"
+              <div className="grid min-h-[260px] grid-cols-1 gap-8 md:grid-cols-3">
+                {Array.from({ length: 3 }, (_, index) => (
+                  <div
+                    key={index}
+                    className={`${index > 0 ? "hidden md:block" : ""} min-h-[260px] rounded-[2rem] border border-border bg-card p-8`}
                   >
-                    <div className="flex items-center gap-1 mb-5">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <Star key={s} className={`w-4 h-4 ${s <= r.rating ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'}`} />
-                      ))}
-                    </div>
-                    <div className="flex-1">
-                      <p className={`text-base text-foreground/80 mb-4 italic leading-relaxed ${expandedReviews.includes(r.id) ? 'whitespace-pre-wrap' : 'line-clamp-4'}`}>"{r.message}"</p>
-                      {r.message.length > 180 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setExpandedReviews(prev => prev.includes(r.id) ? prev.filter(id => id !== r.id) : [...prev, r.id]);
-                          }}
-                          className="text-sm font-bold text-primary hover:underline"
-                        >
-                          {expandedReviews.includes(r.id) ? t.common.seeLess : t.common.seeMore}
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 pt-4 border-t border-border/50">
-                      {r.name && <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center text-lg font-black shadow-inner">{r.name[0]}</div>}
-                      <div>
-                        {r.name && <p className="text-base font-black truncate">{r.name}</p>}
-                        <p className="text-xs text-muted-foreground uppercase font-bold tracking-wider">{r.city || ''}</p>
-                      </div>
-                    </div>
-                  </m.div>
-                ))}
-              </m.div>
-            </AnimatePresence>
-
-            {reviewsList.length > reviewsItemsPerPage && (
-              <div className="flex justify-center gap-3 mt-12">
-                {Array.from({ length: Math.ceil(reviewsList.length / reviewsItemsPerPage) }).map((_, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setReviewsPageIndex(idx)}
-                    aria-label={`Afficher la page d’avis ${idx + 1}`}
-                    className={`h-2 rounded-full transition-all duration-500 ${reviewsPageIndex === idx ? "w-12 bg-primary shadow-[0_0_15px_rgba(var(--primary),0.4)]" : "w-2 bg-primary/20 hover:bg-primary/40"}`}
-                  />
+                    <div className="mb-5 h-4 w-28 animate-pulse rounded bg-muted" />
+                    <div className="mb-2 h-4 w-full animate-pulse rounded bg-muted" />
+                    <div className="mb-2 h-4 w-5/6 animate-pulse rounded bg-muted" />
+                    <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+                  </div>
                 ))}
               </div>
-            )}
-
-            {reviewsList.length === 0 && (
-              <div className="py-12 text-center text-muted-foreground italic">
-                {t.home.noArticles}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* LATEST BLOG POSTS CARDS */}
-      {blogPosts.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 py-12 md:py-20">
-          <m.div
-            {...fadeInUp}
-            className="flex items-end justify-between mb-8 md:mb-12"
-          >
-            <div>
-              <span className="text-[10px] md:text-xs font-bold text-primary uppercase tracking-widest">
-                {t.home.tipsAndSleep}
-              </span>
-
-              <h2 className="text-2xl md:text-4xl font-black mt-1">
-                {t.home.latestArticles}
-              </h2>
             </div>
+          </section>
+        }
+      />
 
-            <Link
-              to="/blog"
-              className="flex items-center gap-1 text-xs md:text-sm font-bold text-primary hover:underline whitespace-nowrap"
-            >
-              {t.home.allArticles}
-              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-            </Link>
-          </m.div>
-
-          <m.div
-            variants={staggerContainer}
-            initial="initial"
-            whileInView="whileInView"
-            viewport={{ once: true }}
-            className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-8"
-          >
-            {blogPosts.map((post) => (
-              <m.div key={post.id} variants={fadeInUp}>
-                <Link
-                  to={`/blog/${normalizeExistingSlug(post.slug)}`}
-                  className="group flex flex-col h-full overflow-hidden rounded-3xl bg-card border border-border shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 text-left rtl:text-right"
-                >
-                  {/* IMAGE */}
-                  <div className="relative overflow-hidden">
-                    <div className="aspect-[4/3] md:aspect-square">
-                      {post.image_url ? (
-                        <ResponsiveImage
-                          imagePath={post.image_url}
-                          width={768}
-                          widths={[384, 768, 1200]}
-                          sizes="(min-width: 1024px) 33vw, 85vw"
-                          alt=""
-                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-muted flex items-center justify-center">
-                          <Star className="w-10 h-10 text-muted-foreground opacity-20" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Catégorie */}
-                    <div className="absolute top-3 left-3 rtl:left-auto rtl:right-3">
-                      <span className="rounded-full bg-white/95 backdrop-blur-md px-3 py-1 text-[9px] md:text-[10px] font-black uppercase text-primary shadow">
-                        {post.category}
-                      </span>
-                    </div>
+      <DeferredHomeSlot
+        ready={deferredSectionsReady}
+        kind="blog"
+        fallback={
+          <section aria-hidden="true" className="mx-auto max-w-7xl px-4 py-12 md:py-20">
+            <div className="mb-8 flex min-h-12 items-end justify-between md:mb-12">
+              <div className="space-y-2">
+                <div className="h-3 w-36 animate-pulse rounded bg-muted" />
+                <div className="h-8 w-56 animate-pulse rounded bg-muted" />
+              </div>
+              <div className="h-5 w-28 animate-pulse rounded bg-muted" />
+            </div>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-8">
+              {Array.from({ length: 6 }, (_, index) => (
+                <div key={index} className="overflow-hidden rounded-3xl border border-border bg-card">
+                  <div className="aspect-[4/3] animate-pulse bg-muted md:aspect-square" />
+                  <div className="min-h-[180px] space-y-3 p-4 md:min-h-[200px] md:p-8">
+                    <div className="h-4 w-5/6 animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-full animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
                   </div>
-
-                  {/* CONTENU */}
-                  <div className="flex flex-col flex-1 p-4 md:p-8">
-                    <h3 className="font-black text-sm md:text-xl leading-snug md:leading-tight break-words group-hover:text-primary transition-colors">
-                      {post.title}
-                    </h3>
-                    <p className="mt-3 text-[11px] md:text-sm leading-relaxed text-muted-foreground line-clamp-3">
-                      {post.excerpt}
-                    </p>
-
-                    {/* Bouton */}
-                    <div className="mt-auto pt-5">
-                      <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-2 md:px-5 md:py-2.5 text-[11px] md:text-sm font-bold text-primary transition-all group-hover:bg-primary group-hover:text-white">
-                        <span>{t.home.readArticle}</span>
-                        <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1 rtl:rotate-180" />
-                      </div>
-                    </div>
-                  </div>
-                </Link>
-              </m.div>
-            ))}
-          </m.div>
-        </section>
-      )}
+                </div>
+              ))}
+            </div>
+          </section>
+        }
+      />
 
       {/* NEWSLETTER */}
       <m.section
@@ -1567,69 +1339,29 @@ return (
         </div>
       </m.section>
 
-      {seoHomeContent && (
-        <>
-          {/* SEO 6 — SHOWROOMS */}
-          <HomeSeoTextBlock block={seoHomeContent.blocks.showrooms} variant="showrooms" />
-
-          {/* SEO 7 — FAQ */}
-          <m.section {...seoFadeInUp} className="home-seo-faq-section bg-gradient-to-b from-primary/5 via-background to-background py-3 md:py-5">
-            <div className="mx-auto grid max-w-7xl grid-cols-1 gap-3 px-4 lg:grid-cols-12 lg:gap-6">
-              <div className="lg:col-span-4">
-                <div className="rounded-2xl border border-primary/10 bg-gradient-to-br from-primary/10 to-card p-4 shadow-sm sm:p-5 lg:sticky lg:top-24">
-                  <SeoIconBadge />
-                  <h2 className={`${SEO_HEADING_CLASS} text-xl sm:text-2xl md:text-3xl`}>{seoHomeContent.blocks.faq_title}</h2>
-                </div>
-              </div>
-              {/* Liste unique : un seul conteneur arrondi, questions séparées par des filets */}
-              <div className="overflow-hidden rounded-2xl border border-border/80 bg-card/90 shadow-md shadow-primary/5 lg:col-span-8">
-                <div className="divide-y divide-border/70">
-                  {seoHomeContent.faq.map(({ question, answer }) => (
-                    <details
-                      key={question}
-                      className="group px-3 transition-colors open:bg-primary/5 sm:px-5"
-                    >
-                      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                        <h3 className="flex-1 text-sm font-bold leading-snug transition-colors group-hover:text-primary group-open:text-primary">{question}</h3>
-                        <span
-                          aria-hidden="true"
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-all group-hover:bg-primary/10 group-hover:text-primary group-open:rotate-180 group-open:bg-primary group-open:text-primary-foreground"
-                        >
-                          <ChevronDown className="h-4 w-4" />
-                        </span>
-                      </summary>
-                      <p className="max-w-prose pb-3 text-sm leading-relaxed text-foreground/80"><SeoFaqAnswer text={answer} /></p>
-                    </details>
+      <DeferredHomeSlot
+        ready={deferredSectionsReady}
+        kind="showrooms-faq"
+        content={seoHomeContent}
+        contentLoading={seoHomeContentLoading}
+        faqJsonLdData={homeSeoMetaQuery.data?.json_ld_data}
+        faqMetaReady={homeSeoMetaQuery.isFetched && !homeSeoMetaQuery.isError}
+        fallback={seoHomeContent || seoHomeContentLoading ? (
+          <>
+            <HomeSeoBlockPlaceholder variant="showrooms" />
+            <section aria-hidden="true" className="min-h-[400px] bg-gradient-to-b from-primary/5 via-background to-background py-3 md:min-h-[360px] md:py-5 lg:min-h-[300px]">
+              <div className="mx-auto grid max-w-7xl grid-cols-1 gap-3 px-4 lg:grid-cols-12 lg:gap-6">
+                <div className="min-h-24 animate-pulse rounded-2xl bg-muted/50 p-4 lg:col-span-4" />
+                <div className="space-y-2 rounded-2xl border border-border/80 bg-card/90 p-3 lg:col-span-8">
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <div key={index} className="h-10 animate-pulse rounded bg-muted/50" />
                   ))}
                 </div>
               </div>
-            </div>
-          </m.section>
-          {shouldRenderHomepageFaqJsonLd(
-            homeSeoMetaQuery.data?.json_ld_data,
-            homeSeoMetaQuery.isFetched && !homeSeoMetaQuery.isError
-          ) && (
-            <script
-              type="application/ld+json"
-              data-seo-jsonld-source="home-faq"
-              dangerouslySetInnerHTML={{
-                __html: JSON.stringify({
-                  "@context": "https://schema.org",
-                  "@type": "FAQPage",
-                  mainEntity: seoHomeContent.faq.map(({ question, answer }) => ({
-                    "@type": "Question",
-                    name: question,
-                    acceptedAnswer: {
-                      "@type": "Answer",
-                      text: seoMarkupToText(answer),
-                    },
-                  })),
-                }).replace(/</g, "\\u003c"),
-              }}
-            />
-          )}
-        </>
-      )}
+            </section>
+          </>
+        ) : null}
+      />
 
       {/* WhatsApp floating */}
       <m.a

@@ -99,7 +99,7 @@ export default function Contact() {
   };
 
   return (
-    <main>
+    <main className="min-h-screen">
       {/* Hero */}
       <section className="bg-accent py-16">
         <div className="max-w-4xl mx-auto px-4 text-center">

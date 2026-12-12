@@ -1,5 +1,3 @@
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -15,18 +13,23 @@ import BoutiqueSkeleton from "./pages/BoutiqueSkeleton";
 import React, { lazy, Suspense } from "react";
 import { LazyMotion, domAnimation } from "framer-motion";
 
-const Index = lazy(() => import("./pages/Index"));
+const DeferredToaster = lazy(() =>
+  import("@/components/ui/toaster").then((module) => ({ default: module.Toaster }))
+);
+const DeferredSonner = lazy(() =>
+  import("@/components/ui/sonner").then((module) => ({ default: module.Toaster }))
+);
 
-const Boutique = lazy(() => import("./pages/Boutique"));
-const ProduitDetail = lazy(() => import("./pages/ProduitDetail"));
-const Commander = lazy(() => import("./pages/Commander"));
+const Boutique = lazy(loadBoutique);
+const ProduitDetail = lazy(loadProduitDetail);
+const Commander = lazy(loadCommander);
 const Connexion = lazy(() => import("./pages/Connexion"));
 const MonCompte = lazy(() => import("./pages/MonCompte"));
-const APropos = lazy(() => import("./pages/APropos"));
-const Contact = lazy(() => import("./pages/Contact"));
+const APropos = lazy(loadAPropos);
+const Contact = lazy(loadContact);
 const MentionsLegales = lazy(() => import("./pages/MentionsLegales"));
-const Blog = lazy(() => import("./pages/Blog"));
-const BlogPost = lazy(() => import("./pages/BlogPost"));
+const Blog = lazy(loadBlog);
+const BlogPost = lazy(loadBlogPost);
 const NotFound = lazy(() => import("./pages/NotFound"));
 const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -47,9 +50,9 @@ const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
 const AdminNewsletter = lazy(() => import("./pages/admin/AdminNewsletter"));
 const AdminAdministrateurs = lazy(() => import("./pages/admin/AdminAdministrateurs"));
 const AdminProspects = lazy(() => import("./pages/admin/AdminProspects"));
-const GammeDetail = lazy(() => import("./pages/GammeDetail"));
+const GammeDetail = lazy(loadGammeDetail);
 const Register = lazy(() => import("./pages/Register"));
-const Showrooms = lazy(() => import("./pages/Showrooms"));
+const Showrooms = lazy(loadShowrooms);
 const SeoPanel = lazy(() => import("./pages/admin/SeoPanel"));
 
 const queryClient = new QueryClient();
@@ -70,6 +73,19 @@ import {
   syncRouteJsonLd,
 } from "@/lib/siteMetadata";
 import { api } from "@/lib/apiClient";
+import {
+  loadAPropos,
+  loadBlog,
+  loadBlogPost,
+  loadBoutique,
+  loadCommander,
+  loadContact,
+  loadGammeDetail,
+  loadProduitDetail,
+  loadShowrooms,
+  schedulePopularRoutePrefetch,
+} from "@/lib/prefetchRoutes";
+import Index from "./pages/Index";
 
 function getRouteSeoIdentifier(pathname: string, search: string): string | null {
   const path = pathname.replace(/\/+$/, "") || "/";
@@ -131,6 +147,59 @@ function PageViewTracker() {
   return null;
 }
 
+function RoutePrefetchScheduler() {
+  React.useEffect(() => schedulePopularRoutePrefetch(), []);
+  return null;
+}
+
+function DeferredRuntimeServices() {
+  const [ready, setReady] = React.useState(false);
+
+  React.useEffect(() => {
+    let idleCallbackHandle: number | undefined;
+    let timeoutHandle: number | undefined;
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+
+    if (typeof idleWindow.requestIdleCallback === "function") {
+      idleCallbackHandle = idleWindow.requestIdleCallback(
+        () => setReady(true),
+        { timeout: 1000 }
+      );
+    } else {
+      timeoutHandle = window.setTimeout(() => setReady(true), 100);
+    }
+
+    return () => {
+      if (idleCallbackHandle !== undefined) {
+        idleWindow.cancelIdleCallback?.(idleCallbackHandle);
+      }
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!ready) return;
+
+    void import("@/services/thirdParties")
+      .then(({ loadThirdParties }) => loadThirdParties())
+      .catch((error: unknown) => {
+        console.error("Unable to initialize deferred third-party services.", error);
+      });
+  }, [ready]);
+
+  if (!ready) return null;
+
+  return (
+    <Suspense fallback={null}>
+      <DeferredToaster />
+      <DeferredSonner />
+    </Suspense>
+  );
+}
+
 function PublicLayout({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
   const isBoutiqueRoute = loc.pathname === "/boutique" || loc.pathname.startsWith("/boutique/");
@@ -151,13 +220,13 @@ function PublicLayout({ children }: { children: React.ReactNode }) {
     <>
       <Navbar />
       <CartDrawer />
-      <Suspense fallback={isBoutiqueRoute ? <BoutiqueSkeleton /> : <main className="max-w-7xl mx-auto min-h-[75vh] px-4 py-6 sm:py-10" aria-busy="true" />}>
+      <Suspense fallback={isBoutiqueRoute ? <BoutiqueSkeleton /> : <main className="max-w-7xl mx-auto min-h-[100vh] px-4 py-6 sm:py-10" aria-busy="true" />}>
         <>
           {children}
           <BootOverlayDismissal />
+          <Footer />
         </>
       </Suspense>
-      <Footer />
     </>
   );
 }
@@ -397,11 +466,11 @@ const App = () => (
       <LanguageProvider>
         <AuthProvider>
           <CartProvider>
-            <Toaster />
-            <Sonner />
-            <BrowserRouter>
+            <BrowserRouter future={{ v7_startTransition: true }}>
             <PageViewTracker />
             <RouteMetadataUpdater />
+            <RoutePrefetchScheduler />
+            <DeferredRuntimeServices />
             <Suspense fallback={<div className="min-h-screen" aria-busy="true" />}>
             <Routes>
               {/* Public routes */}

@@ -127,7 +127,7 @@ export default function BlogPost() {
   }
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-10">
+    <main className="max-w-4xl mx-auto min-h-screen px-4 py-10">
       <button onClick={() => navigate("/blog")} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-primary mb-6 transition-colors">
         <ChevronLeft className="w-4 h-4" /> Retour au blog
       </button>

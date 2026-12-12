@@ -16,7 +16,7 @@ export default function GammeDetail() {
 
   if (isLoading) {
     return (
-      <main className="max-w-7xl mx-auto px-4 py-20 flex justify-center">
+      <main className="max-w-7xl mx-auto min-h-screen px-4 py-20 flex justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </main>
     );
@@ -42,7 +42,7 @@ export default function GammeDetail() {
   ].filter((t) => t.show);
 
   return (
-    <main className="max-w-7xl mx-auto px-4 py-10">
+    <main className="max-w-7xl mx-auto min-h-screen px-4 py-10">
       {/* Header */}
       <button onClick={() => navigate(-1)} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors">
         <ArrowLeft className="w-4 h-4" /> Retour

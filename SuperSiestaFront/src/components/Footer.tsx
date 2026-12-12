@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { prefetchRoute } from "@/lib/prefetchRoutes";
 import { Phone, Mail, MapPin } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings } from "@/hooks/useSettings";
@@ -77,7 +78,7 @@ export default function Footer() {
               { label: t.nav.about, href: "/a-propos" },
               { label: t.nav.contact, href: "/contact" },
             ].map((l) => (
-              <li key={l.href}><Link to={l.href} className="inline-flex min-h-11 items-center hover:text-background transition-colors">{l.label}</Link></li>
+              <li key={l.href}><Link to={l.href} onMouseEnter={() => prefetchRoute(l.href)} onTouchStart={() => prefetchRoute(l.href)} className="inline-flex min-h-11 items-center hover:text-background transition-colors">{l.label}</Link></li>
             ))}
           </ul>
         </div>

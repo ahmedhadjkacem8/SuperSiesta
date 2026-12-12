@@ -26,7 +26,7 @@ export default function APropos() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
         <Loader2 className="w-12 h-12 animate-spin text-primary opacity-20" />
         <p className="text-sm font-black text-primary uppercase tracking-widest animate-pulse">Chargement de l'univers Super Siesta...</p>
       </div>
@@ -34,7 +34,7 @@ export default function APropos() {
   }
 
   return (
-    <main className="overflow-hidden">
+    <main className="min-h-screen overflow-hidden">
       {sections.map((section, idx) => {
         if (section.type === 'standard') {
           const isHero = idx === 0;

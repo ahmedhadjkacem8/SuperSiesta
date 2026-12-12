@@ -135,7 +135,7 @@ export default function Blog() {
   const filtered = filter === "all" ? posts : posts.filter((p) => p.category === filter);
 
   return (
-    <main>
+    <main className="min-h-screen">
       <section className="bg-accent py-16">
         <div className="max-w-4xl mx-auto px-4 text-center">
           <span className="text-xs font-bold text-primary uppercase tracking-widest">Blog & Conseils</span>

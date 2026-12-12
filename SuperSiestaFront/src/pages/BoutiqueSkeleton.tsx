@@ -1,6 +1,6 @@
 export default function BoutiqueSkeleton() {
   return (
-    <main className="max-w-7xl mx-auto min-h-[75vh] px-4 py-6 sm:py-10" aria-busy="true">
+    <main className="max-w-7xl mx-auto min-h-screen px-4 py-6 sm:py-10" aria-busy="true">
       <div className="mb-6 space-y-3 sm:mb-8">
         <div className="h-3 w-24 animate-pulse rounded bg-muted" />
         <div className="h-8 w-64 max-w-full animate-pulse rounded bg-muted" />

@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuthSecure";
 import { useLanguage } from "@/context/LanguageContext";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { prefetchRoute } from "@/lib/prefetchRoutes";
 
 import { useSettings } from "@/hooks/useSettings";
 import { useSocialNetworks } from "@/hooks/useSocialNetworks";
@@ -64,7 +65,7 @@ export default function Navbar() {
         {/* Desktop Navigation Links */}
         <nav aria-label="Navigation principale" className="hidden md:flex items-center gap-6">
           {links.map((l) => (
-            <Link key={l.href} to={l.href} className="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:text-primary transition-colors">
+            <Link key={l.href} to={l.href} onMouseEnter={() => prefetchRoute(l.href)} onTouchStart={() => prefetchRoute(l.href)} className="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:text-primary transition-colors">
               {l.label}
             </Link>
           ))}
@@ -74,7 +75,7 @@ export default function Navbar() {
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Language Switcher Dropdown */}
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex min-h-11 items-center gap-1.5 text-xs bg-muted hover:bg-accent px-2.5 py-1.5 rounded-full transition-colors font-bold text-foreground focus:outline-none">
+            <DropdownMenuTrigger className="flex min-h-11 min-w-[4.5rem] items-center justify-center gap-1.5 text-xs bg-muted hover:bg-accent px-2.5 py-1.5 rounded-full transition-colors font-bold text-foreground focus:outline-none">
               <Globe className="w-3.5 h-3.5 text-primary" />
               <span>{currentLangObj.flag} {currentLangObj.shortLabel}</span>
             </DropdownMenuTrigger>
@@ -185,6 +186,8 @@ export default function Navbar() {
             <Link 
               key={l.href} 
               to={l.href} 
+              onMouseEnter={() => prefetchRoute(l.href)}
+              onTouchStart={() => prefetchRoute(l.href)}
               className="inline-flex min-h-11 items-center text-sm font-medium py-2 text-foreground hover:text-primary" 
               onClick={() => setMenuOpen(false)}
             >
