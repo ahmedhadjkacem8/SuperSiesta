@@ -1283,15 +1283,25 @@ class SeoRenderControllerTest extends TestCase
         $this->assertSame(1, preg_match_all('/<title>/i', $html));
         $this->assertSame(1, preg_match_all('/<link\s+rel=["\']canonical["\']/i', $html));
         $this->assertStringContainsString('id="boot-overlay" aria-hidden="true"', $html);
-        $this->assertStringContainsString('8000', $html);
-        $this->assertStringContainsString('<div id="root"><header>', $html);
+        $this->assertStringContainsString('id="seo-boot-critical"', $html);
+        $this->assertStringContainsString('.seo-prerender {', $html);
+        $this->assertStringContainsString('<noscript><style>#boot-overlay{display:none!important}</style></noscript>', $html);
+        $this->assertStringContainsString('width="160" height="97"', $html);
+        $this->assertStringContainsString("}},4000);</script>", $html);
+        $this->assertStringContainsString('<div id="root"><div class="seo-prerender"><header>', $html);
         $this->assertStringContainsString('<h1>', $html);
         $this->assertStringContainsString('<footer>', $html);
+        $this->assertSame(1, preg_match('/<body\b[^>]*>\s*<div id="boot-overlay"/i', $html));
 
         if (is_file(base_path('../SuperSiestaFront/dist/index.html'))) {
             $this->assertStringContainsString('type="module"', $html);
             $this->assertStringContainsString('media="print" onload="this.media=\'all\'"', $html);
             $this->assertStringContainsString('<noscript><link rel="stylesheet"', $html);
+            $this->assertLessThan(
+                strpos($html, '<link rel="stylesheet"'),
+                strpos($html, '<style id="seo-boot-critical">'),
+                'Critical boot and SEO styles must precede the external stylesheet.'
+            );
         }
 
         // Hero preload on homepage when active hero slide exists

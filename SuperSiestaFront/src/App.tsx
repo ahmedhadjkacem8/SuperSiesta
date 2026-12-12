@@ -152,11 +152,74 @@ function PublicLayout({ children }: { children: React.ReactNode }) {
       <Navbar />
       <CartDrawer />
       <Suspense fallback={isBoutiqueRoute ? <BoutiqueSkeleton /> : <main className="max-w-7xl mx-auto min-h-[75vh] px-4 py-6 sm:py-10" aria-busy="true" />}>
-        {children}
+        <>
+          {children}
+          <BootOverlayDismissal />
+        </>
       </Suspense>
       <Footer />
     </>
   );
+}
+
+function BootOverlayDismissal() {
+  React.useEffect(() => {
+    const overlay = document.getElementById("boot-overlay");
+    if (!overlay) return;
+
+    const stylesheets = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+    let removeTimer: number | undefined;
+    let dismissalScheduled = false;
+
+    const removeOverlay = () => {
+      if (removeTimer !== undefined) window.clearTimeout(removeTimer);
+      overlay.removeEventListener("transitionend", onTransitionEnd);
+      overlay.remove();
+    };
+
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === overlay && event.propertyName === "opacity") removeOverlay();
+    };
+
+    const stylesheetsLoaded = () => stylesheets.every((link) =>
+      link.disabled || (link.sheet !== null && link.media !== "print")
+    );
+
+    const revealSite = () => {
+      if (dismissalScheduled || !stylesheetsLoaded()) return;
+      dismissalScheduled = true;
+
+      window.requestAnimationFrame(() => {
+        if (!overlay.isConnected) return;
+        overlay.addEventListener("transitionend", onTransitionEnd);
+        overlay.style.opacity = "0";
+        overlay.style.pointerEvents = "none";
+        removeTimer = window.setTimeout(removeOverlay, 250);
+      });
+    };
+
+    const onStylesheetError = (event: Event) => {
+      const link = event.currentTarget as HTMLLinkElement;
+      console.error(`Unable to load stylesheet before removing the boot overlay: ${link.href}`);
+    };
+
+    stylesheets.forEach((link) => {
+      link.addEventListener("load", revealSite);
+      link.addEventListener("error", onStylesheetError);
+    });
+    revealSite();
+
+    return () => {
+      if (removeTimer !== undefined) window.clearTimeout(removeTimer);
+      stylesheets.forEach((link) => {
+        link.removeEventListener("load", revealSite);
+        link.removeEventListener("error", onStylesheetError);
+      });
+      overlay.removeEventListener("transitionend", onTransitionEnd);
+    };
+  }, []);
+
+  return null;
 }
 
 function RouteMetadataUpdater() {

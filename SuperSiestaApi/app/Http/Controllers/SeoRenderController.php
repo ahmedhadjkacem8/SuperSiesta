@@ -43,7 +43,7 @@ class SeoRenderController extends Controller
         }
 
         $shell = $this->resolveViteShell();
-        $cacheKey = 'seo_render:html:v' . SeoRenderCache::version() . ':' . sha1(
+        $cacheKey = 'seo_render:html:boot-hidden:v1:' . SeoRenderCache::version() . ':' . sha1(
             $request->getRequestUri() . '|' . $shell['fingerprint']
         );
         if (Cache::has($cacheKey)) {
@@ -510,6 +510,42 @@ HTML;
         $withHead = str_replace('</head>', $headTags . "\n</head>", $cleaned);
 
         if ($withBootOverlay) {
+            $bootStyles = <<<'HTML'
+<style id="seo-boot-critical">
+    #boot-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        opacity: 1;
+        transition: opacity 180ms ease;
+        pointer-events: none;
+    }
+    .seo-prerender {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+        margin: -1px;
+        padding: 0;
+        border: 0;
+    }
+</style>
+<noscript><style>#boot-overlay{display:none!important}</style></noscript>
+HTML;
+            $withHead = preg_replace_callback(
+                '/<head\b[^>]*>/i',
+                static fn (array $matches): string => $matches[0] . "\n" . $bootStyles,
+                $withHead,
+                1
+            ) ?? $withHead;
+
             $withHead = preg_replace_callback(
                 '/<link\s+rel=["\']stylesheet["\'][^>]*href=["\'](\/assets\/[^"\']+\.css)["\'][^>]*\/?>/i',
                 static function (array $matches): string {
@@ -529,18 +565,30 @@ HTML;
         }
 
         $overlayHtml = $withBootOverlay
-            ? '<div id="boot-overlay" aria-hidden="true" style="position:fixed;inset:0;z-index:2147483647;background:#ffffff;display:flex;align-items:center;justify-content:center;opacity:1;transition:opacity 180ms ease;pointer-events:none;">'
-                . '<img src="/images/logo.webp" alt="" width="160" height="97" style="width:160px;height:auto;object-fit:contain;" />'
+            ? '<div id="boot-overlay" aria-hidden="true">'
+                . '<img src="/images/logo.webp" alt="" width="160" height="97" style="display:block;width:160px;height:97px;object-fit:contain;" />'
                 . '</div>'
-                . '<script>setTimeout(function(){var e=document.getElementById(\'boot-overlay\');if(e){e.style.opacity=\'0\';setTimeout(function(){if(e.parentNode){e.parentNode.removeChild(e);}},200);}},8000);</script>'
+                . '<script>window.setTimeout(function(){var overlay=document.getElementById(\'boot-overlay\');if(overlay&&overlay.parentNode){overlay.parentNode.removeChild(overlay);}},4000);</script>'
             : '';
+
+        $withBodyOverlay = $withBootOverlay
+            ? preg_replace_callback(
+                '/<body\b[^>]*>/i',
+                static fn (array $matches): string => $matches[0] . $overlayHtml,
+                $withHead,
+                1
+            ) ?? $withHead
+            : $withHead;
+        $rootContentHtml = $withBootOverlay
+            ? '<div class="seo-prerender">' . $rootContent . '</div>'
+            : $rootContent;
 
         return preg_replace(
             '/<div\s+id=["\']root["\']\s*><\/div>/i',
-            $overlayHtml . '<div id="root">' . $rootContent . '</div>',
-            $withHead,
+            '<div id="root">' . $rootContentHtml . '</div>',
+            $withBodyOverlay,
             1
-        ) ?? $withHead;
+        ) ?? $withBodyOverlay;
     }
 
     private function buildHeroBootstrapScript(): string
